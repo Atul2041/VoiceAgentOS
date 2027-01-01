@@ -1,6 +1,6 @@
 {
-  "versionCode": 30,
-  "versionName": "3.2.0",
-  "apkUrl": "https://github.com/Atul2041/VoiceAgentOS/raw/main/releases/AURA-AI-v3.2.0.apk",
-  "notes": "Offline ECDSA P-256 License Gate (1 Key = 1 Phone), 24-Hour Free Trial, Anti-Tamper Firewall (APK cert signature check, HMAC vault, clock-rollback guard), and License Info card in Settings."
+  "versionCode": 31,
+  "versionName": "3.3.0",
+  "apkUrl": "https://github.com/Atul2041/VoiceAgentOS/raw/main/releases/AURA-AI-v3.3.0.apk",
+  "notes": "Workflow A License Automation: Auto-Fetch License directly from GitHub (zero copy-paste), remote revoke check, and 1-click GitHub Actions license issuer (.github/workflows/issue-license.yml)."
 }

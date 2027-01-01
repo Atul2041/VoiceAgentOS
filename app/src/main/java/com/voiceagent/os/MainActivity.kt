@@ -199,6 +199,7 @@ class MainActivity : ComponentActivity() {
                 val licenseState by com.voiceagent.os.core.license.AuraLicenseManager.state.collectAsState()
                 LaunchedEffect(Unit) {
                     com.voiceagent.os.core.license.AuraLicenseManager.refreshStatus(this@MainActivity)
+                    com.voiceagent.os.core.license.AuraLicenseManager.syncLicenseFromGitHub(this@MainActivity, silent = true)
                 }
                 val gateLifecycle = LocalLifecycleOwner.current
                 DisposableEffect(gateLifecycle) {

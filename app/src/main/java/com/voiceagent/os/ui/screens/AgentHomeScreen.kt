@@ -1578,13 +1578,29 @@ private fun ProVoiceSettingsTab(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(6.dp))
-                    OutlinedButton(
-                        onClick = {
-                            clipboard.setText(androidx.compose.ui.text.AnnotatedString(lic.deviceCode))
-                            keyMsg = "Device Code कॉपी हो गया!"
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Copy Device Code") }
+                    val syncScope = androidx.compose.runtime.rememberCoroutineScope()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                clipboard.setText(androidx.compose.ui.text.AnnotatedString(lic.deviceCode))
+                                keyMsg = "Device Code कॉपी हो गया!"
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Copy Code", maxLines = 1) }
+                        Button(
+                            onClick = {
+                                syncScope.launch {
+                                    val r = com.voiceagent.os.core.license.AuraLicenseManager.syncLicenseFromGitHub(context, silent = false)
+                                    keyMsg = r.getOrElse { it.localizedMessage ?: "Sync error" }
+                                }
+                            },
+                            enabled = !lic.isSyncing,
+                            modifier = Modifier.weight(1.2f)
+                        ) { Text(if (lic.isSyncing) "जाँच रहा..." else "Sync GitHub", maxLines = 1) }
+                    }
                     Spacer(modifier = Modifier.height(6.dp))
                     OutlinedTextField(
                         value = keyInput,

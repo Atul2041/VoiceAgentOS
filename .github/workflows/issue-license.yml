@@ -1,0 +1,137 @@
+name: Issue or Revoke AURA License
+
+on:
+  workflow_dispatch:
+    inputs:
+      device_code:
+        description: "Customer Device Code (e.g. A3F9-8C12-4E7B)"
+        required: true
+        type: string
+      action:
+        description: "Issue a signed key or revoke this device"
+        required: true
+        type: choice
+        default: issue
+        options:
+          - issue
+          - revoke
+      days:
+        description: "Validity in days (ignored if lifetime is checked)"
+        required: false
+        default: "30"
+        type: string
+      lifetime:
+        description: "Check for a LIFETIME key"
+        required: false
+        default: false
+        type: boolean
+      plan:
+        description: "Optional plan label (e.g. PRO, VIP)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  manage-license:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Issue or Revoke Device License
+        env:
+          AURA_LICENSE_PRIVATE_KEY: ${{ secrets.AURA_LICENSE_PRIVATE_KEY }}
+          DEVICE_CODE: ${{ inputs.device_code }}
+          ACTION: ${{ inputs.action }}
+          DAYS: ${{ inputs.days }}
+          LIFETIME: ${{ inputs.lifetime }}
+          PLAN: ${{ inputs.plan }}
+        run: |
+          python3 - <<'EOF'
+          import datetime, hashlib, json, os, subprocess, sys, tempfile
+          from pathlib import Path
+
+          device = os.environ["DEVICE_CODE"].strip().upper()
+          action = os.environ["ACTION"].strip().lower()
+          days_str = os.environ.get("DAYS", "30").strip()
+          lifetime = os.environ.get("LIFETIME", "false").lower() == "true"
+          plan = os.environ.get("PLAN", "").strip()
+
+          if not device or device == "ALL" or device == "MASTER":
+              print("ERROR: Enter a specific customer Device Code (not ALL/MASTER).", file=sys.stderr)
+              sys.exit(1)
+
+          dev_hash = hashlib.sha256(f"AURA-PUB-v1:{device}".encode("utf-8")).hexdigest()
+          out_dir = Path("licenses")
+          out_dir.mkdir(parents=True, exist_ok=True)
+          out_file = out_dir / f"{dev_hash}.json"
+          today = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
+
+          if action == "revoke":
+              record = {
+                  "status": "REVOKED",
+                  "reason": "Revoked by administrator",
+                  "updatedAt": today,
+              }
+              out_file.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+              summary = f"### License REVOKED\n- Device: `{device}`\n- Hash File: `licenses/{dev_hash}.json`\n"
+          else:
+              priv_pem = os.environ.get("AURA_LICENSE_PRIVATE_KEY", "").strip()
+              if not priv_pem:
+                  print("ERROR: Repository secret AURA_LICENSE_PRIVATE_KEY is missing!", file=sys.stderr)
+                  sys.exit(2)
+              with tempfile.NamedTemporaryFile("w", delete=False, suffix=".pem") as kf:
+                  kf.write(priv_pem + "\n")
+                  key_path = kf.name
+              try:
+                  cmd = ["python3", "tools/aura_keygen/aura_keygen.py", "--key", key_path, "--device", device]
+                  if lifetime:
+                      cmd.append("--lifetime")
+                  else:
+                      days = max(1, int(days_str)) if days_str.isdigit() else 30
+                      cmd.extend(["--days", str(days)])
+                  if plan:
+                      cmd.extend(["--plan", plan])
+                  proc = subprocess.run(cmd, capture_output=True, text=True)
+                  if proc.returncode != 0:
+                      print(proc.stderr, file=sys.stderr)
+                      sys.exit(proc.returncode)
+                  lines = [l.strip() for l in proc.stdout.splitlines()]
+                  token = next((l for l in lines if l.startswith("AURA1.")), "")
+                  plan_line = next((l.split(":", 1)[1].strip() for l in lines if l.startswith("Plan")), "PRO")
+                  exp_line = next((l.split(":", 1)[1].strip() for l in lines if l.startswith("Expiry")), "")
+              finally:
+                  Path(key_path).unlink(missing_ok=True)
+
+              record = {
+                  "status": "ACTIVE",
+                  "key": token,
+                  "plan": plan_line,
+                  "expiry": exp_line,
+                  "issuedAt": today,
+              }
+              out_file.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+              summary = (
+                  f"### License ISSUED\n"
+                  f"- Device: `{device}`\n"
+                  f"- Plan: `{plan_line}` | Expiry: `{exp_line}`\n"
+                  f"- Hash File: `licenses/{dev_hash}.json`\n"
+                  f"- Key (optional copy): `{token}`\n"
+              )
+
+          step_sum = os.environ.get("GITHUB_STEP_SUMMARY")
+          if step_sum:
+              with open(step_sum, "a", encoding="utf-8") as sf:
+                  sf.write(summary)
+          print(summary)
+          EOF
+
+      - name: Commit license file to repo
+        run: |
+          git config user.name "AURA License Bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add licenses/
+          git diff --cached --quiet && echo "No changes to commit." || (git commit -m "chore(license): ${{ inputs.action }} license record" && git push)

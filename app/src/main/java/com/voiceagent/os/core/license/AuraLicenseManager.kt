@@ -7,9 +7,14 @@ import android.os.Build
 import android.provider.Settings
 import android.util.Base64
 import com.voiceagent.os.BuildConfig
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
 import java.security.KeyFactory
 import java.security.MessageDigest
 import java.security.Signature
@@ -17,6 +22,7 @@ import java.security.spec.X509EncodedKeySpec
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
@@ -26,6 +32,7 @@ enum class LicenseStatus {
     TRIAL_EXPIRED,   // 24-hour trial ended
     LICENSED,        // Valid ECDSA P-256 signed key active
     KEY_EXPIRED,     // Signed key expired
+    REVOKED,         // Remotely revoked via GitHub Actions Workflow A
     TAMPERED         // APK repackaging cert mismatch or clock rollback / prefs tamper
 }
 
@@ -39,29 +46,21 @@ data class LicenseUiState(
     val message: String = "",
     val certVerified: Boolean = true,
     val clockVerified: Boolean = true,
+    val isSyncing: Boolean = false,
     val isUnlocked: Boolean = false
 )
 
 /**
- * Offline Asymmetric ECDSA P-256 License Engine + Multi-Layer Anti-Tamper Firewall.
- *
- * Security Layers:
- *  1. Asymmetric ECDSA P-256 (SHA256withECDSA) — only the Public Key lives in this APK;
- *     forging valid keys without the offline Private Master Key is cryptographically infeasible.
- *  2. Device-ID Binding — keys are locked to `SHA-256(ANDROID_ID)` (1 Key = 1 Phone),
- *     except signed `ALL` owner/master keys minted strictly by the Private Key holder.
- *  3. Signing Certificate Integrity (Anti-Repackaging) — verifies installed APK cert SHA-256
- *     matches the official `voiceagent-release.jks` fingerprint.
- *  4. Monotonic Clock-Rollback Guard + HMAC-SHA256 Sealed Storage — detects setting the clock
- *     backwards to stretch the 24-hour trial or editing SharedPreferences XML directly.
- *
- * Honest limit: No pure offline client-side check can stop a determined root attacker patching
- * bytecode on-device; for remote revoke and server-enforced single-device trials, add a backend.
+ * Offline Asymmetric ECDSA P-256 License Engine + GitHub Workflow A Auto-Fetch & Revoke
+ * + Multi-Layer Anti-Tamper Firewall.
  */
 object AuraLicenseManager {
 
     // Configure later when ready (kept blank per owner request)
     const val LICENSE_CONTACT_URL = ""
+
+    private const val GITHUB_LICENSES_BASE_URL =
+        "https://raw.githubusercontent.com/Atul2041/VoiceAgentOS/main/licenses"
 
     private const val PREFS = "aura_license_vault"
     private const val KEY_LICENSE = "lic_token"
@@ -69,6 +68,12 @@ object AuraLicenseManager {
     private const val KEY_MAX_SEEN = "clk_max"
     private const val KEY_SEAL = "vault_hmac"
     private const val KEY_TRIAL_USED = "tr_used"
+    private const val KEY_REVOKED = "remote_revoked"
+
+    private val httpClient = OkHttpClient.Builder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .build()
 
     private const val TRIAL_DURATION_MS = 24L * 60L * 60L * 1000L
     private const val CLOCK_TOLERANCE_MS = 5L * 60L * 1000L
@@ -94,6 +99,14 @@ object AuraLicenseManager {
             .digest("AURA-DEV-BIND-v1:$raw".toByteArray(Charsets.UTF_8))
         val hex = digest.joinToString("") { "%02X".format(it) }.take(12)
         return "${hex.substring(0, 4)}-${hex.substring(4, 8)}-${hex.substring(8, 12)}"
+    }
+
+    /** Matches `.github/workflows/issue-license.yml` hashed filename so raw Device Codes stay private. */
+    fun getPublicLicenseHash(context: Context): String {
+        val code = getDeviceCode(context).uppercase(Locale.US)
+        return MessageDigest.getInstance("SHA-256")
+            .digest("AURA-PUB-v1:$code".toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
     }
 
     @Suppress("DEPRECATION")
@@ -122,12 +135,13 @@ object AuraLicenseManager {
         license: String,
         trialStart: Long,
         maxSeen: Long,
-        trialUsed: Boolean
+        trialUsed: Boolean,
+        remoteRevoked: Boolean
     ): String {
         val device = getDeviceCode(context)
         val cert = getInstalledCertSha256(context).take(16)
         val secret = "AURA-FW-v1|$device|$cert".toByteArray(Charsets.UTF_8)
-        val data = "$license|$trialStart|$maxSeen|$trialUsed".toByteArray(Charsets.UTF_8)
+        val data = "$license|$trialStart|$maxSeen|$trialUsed|$remoteRevoked".toByteArray(Charsets.UTF_8)
         val mac = Mac.getInstance("HmacSHA256").apply {
             init(SecretKeySpec(secret, "HmacSHA256"))
         }
@@ -139,14 +153,16 @@ object AuraLicenseManager {
         license: String,
         trialStart: Long,
         maxSeen: Long,
-        trialUsed: Boolean
+        trialUsed: Boolean,
+        remoteRevoked: Boolean = false
     ) {
-        val seal = computeVaultHmac(context, license, trialStart, maxSeen, trialUsed)
+        val seal = computeVaultHmac(context, license, trialStart, maxSeen, trialUsed, remoteRevoked)
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(KEY_LICENSE, license)
             .putLong(KEY_TRIAL_START, trialStart)
             .putLong(KEY_MAX_SEEN, maxSeen)
             .putBoolean(KEY_TRIAL_USED, trialUsed)
+            .putBoolean(KEY_REVOKED, remoteRevoked)
             .putString(KEY_SEAL, seal)
             .apply()
     }
@@ -210,10 +226,27 @@ object AuraLicenseManager {
         val trialStart = prefs.getLong(KEY_TRIAL_START, 0L)
         val storedMaxSeen = prefs.getLong(KEY_MAX_SEEN, 0L)
         val trialUsed = prefs.getBoolean(KEY_TRIAL_USED, false)
+        val remoteRevoked = prefs.getBoolean(KEY_REVOKED, false)
         val storedSeal = prefs.getString(KEY_SEAL, "").orEmpty()
 
-        val hasExistingState = storedKey.isNotBlank() || trialStart > 0L || trialUsed || storedSeal.isNotBlank()
-        val sealOk = !hasExistingState || storedSeal == computeVaultHmac(context, storedKey, trialStart, storedMaxSeen, trialUsed)
+        val hasExistingState = storedKey.isNotBlank() || trialStart > 0L || trialUsed || remoteRevoked || storedSeal.isNotBlank()
+        val sealOk = !hasExistingState || storedSeal == computeVaultHmac(context, storedKey, trialStart, storedMaxSeen, trialUsed, remoteRevoked)
+
+        if (sealOk && remoteRevoked) {
+            val revState = LicenseUiState(
+                status = LicenseStatus.REVOKED,
+                deviceCode = deviceCode,
+                planLabel = "Revoked",
+                expiryLabel = "Disabled",
+                trialAlreadyUsed = true,
+                certVerified = true,
+                clockVerified = true,
+                isUnlocked = false,
+                message = "यह लाइसेंस एडमिन द्वारा निरस्त (Revoked) कर दिया गया है।"
+            )
+            _state.value = revState
+            return revState
+        }
 
         val now = System.currentTimeMillis()
         val clockOk = storedMaxSeen == 0L || (now + CLOCK_TOLERANCE_MS) >= storedMaxSeen
@@ -401,8 +434,66 @@ object AuraLicenseManager {
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val trialStart = prefs.getLong(KEY_TRIAL_START, 0L)
         val trialUsed = prefs.getBoolean(KEY_TRIAL_USED, false)
-        saveVault(context, cleanKey, trialStart, now, trialUsed)
+        saveVault(context, cleanKey, trialStart, now, trialUsed, remoteRevoked = false)
         refreshStatus(context)
         return Result.success("बधाई हो! License सक्रिय हो गया (${parsed.plan})।")
+    }
+
+    /**
+     * Workflow A: Fetches `licenses/<sha256(AURA-PUB-v1:DEVICE_CODE)>.json` directly from GitHub
+     * (no token or API rate limit). Still verifies the ECDSA P-256 signature & Device-ID binding
+     * locally so spoofed files cannot unlock the app.
+     */
+    suspend fun syncLicenseFromGitHub(
+        context: Context,
+        silent: Boolean = false
+    ): Result<String> = withContext(Dispatchers.IO) {
+        if (!silent) _state.value = _state.value.copy(isSyncing = true)
+        runCatching {
+            val hash = getPublicLicenseHash(context)
+            val url = "$GITHUB_LICENSES_BASE_URL/$hash.json?t=${System.currentTimeMillis()}"
+            val req = Request.Builder()
+                .url(url)
+                .header("Cache-Control", "no-cache")
+                .header("User-Agent", "AURA-AI-Android")
+                .get()
+                .build()
+
+            val (code, body) = httpClient.newCall(req).execute().use { resp ->
+                resp.code to resp.body?.string().orEmpty()
+            }
+
+            if (code == 404) {
+                val msg = "इस Device Code के लिए अभी कोई ऑनलाइन लाइसेंस जारी नहीं हुआ है।"
+                if (!silent) return@withContext Result.failure(IllegalStateException(msg))
+                return@runCatching msg
+            }
+            if (code !in 200..299) {
+                throw IllegalStateException("GitHub लाइसेंस सिंक त्रुटि (HTTP $code)")
+            }
+
+            val obj = JSONObject(body)
+            val status = obj.optString("status").trim().uppercase(Locale.US)
+            val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val now = System.currentTimeMillis()
+            val trialStart = prefs.getLong(KEY_TRIAL_START, 0L)
+
+            when (status) {
+                "REVOKED" -> {
+                    saveVault(context, "", trialStart, now, true, remoteRevoked = true)
+                    withContext(Dispatchers.Main) { refreshStatus(context) }
+                    "यह लाइसेंस एडमिन द्वारा निरस्त (Revoked) कर दिया गया है।"
+                }
+                "ACTIVE" -> {
+                    val key = obj.optString("key").trim()
+                    if (key.isBlank()) throw IllegalStateException("ऑनलाइन लाइसेंस रिकॉर्ड में Key खाली है।")
+                    val res = activateKey(context, key).getOrThrow()
+                    "GitHub Auto-Sync सफल! $res"
+                }
+                else -> "अज्ञात लाइसेंस स्थिति: $status"
+            }
+        }.also {
+            _state.value = _state.value.copy(isSyncing = false)
+        }
     }
 }

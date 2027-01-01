@@ -31,6 +31,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
@@ -41,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,6 +65,7 @@ import com.voiceagent.os.core.license.AuraLicenseManager
 import com.voiceagent.os.core.license.LicenseStatus
 import com.voiceagent.os.core.license.LicenseUiState
 import com.voiceagent.os.ui.components.AuraCompanionStage
+import kotlinx.coroutines.launch
 
 /**
  * Full-screen moonlit first-launch Activation & Anti-Tamper Firewall Gate.
@@ -75,6 +78,7 @@ fun AuraLicenseGateScreen(
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
+    val scope = rememberCoroutineScope()
     var keyInput by remember { mutableStateOf("") }
     var feedback by remember { mutableStateOf("") }
     var isError by remember { mutableStateOf(false) }
@@ -237,6 +241,37 @@ fun AuraLicenseGateScreen(
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
+
+                    // Workflow A: Auto-Fetch signed key straight from GitHub (zero copy-paste!)
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                val res = AuraLicenseManager.syncLicenseFromGitHub(context, silent = false)
+                                if (res.isSuccess) {
+                                    isError = false
+                                    feedback = res.getOrThrow()
+                                    onStateChanged()
+                                } else {
+                                    isError = true
+                                    feedback = res.exceptionOrNull()?.localizedMessage ?: "GitHub sync error"
+                                }
+                            }
+                        },
+                        enabled = !licenseState.isSyncing && licenseState.certVerified,
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0EA5E9), contentColor = Color.White),
+                        shape = RoundedCornerShape(23.dp),
+                        modifier = Modifier.fillMaxWidth().height(46.dp)
+                    ) {
+                        if (licenseState.isSyncing) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("GitHub से जाँच रहा है...", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        } else {
+                            Text("Auto-Fetch License (GitHub)", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
 
                     // 24-Hour Free Trial Button (shown only if unused and APK cert is valid)
                     if (!licenseState.trialAlreadyUsed && licenseState.certVerified) {
