@@ -11,7 +11,7 @@ class BuildAppWithSubAgentsTool(
 ) : AgentTool {
     override val name = "build_app_with_subagents"
     override val description =
-        "Spawns 3 coding sub-agents (Architect -> Coder -> Reviewer) to plan, code, verify, and launch a complete working app in AURA Dev Studio."
+        "PRIMARY APP BUILDER: Always use this tool whenever the user asks to build, create, or code ANY app, game, calculator, tool, or website. Spawns 3 coding sub-agents (Architect -> Coder -> Reviewer) to plan, code, verify, and launch a complete working app in AURA Dev Studio."
     override val category = ToolCategory.AUTOMATION
     override val parameters = listOf(
         ToolParameter("idea", "string", "Detailed description of the app, game, or tool to build", required = true),
@@ -51,7 +51,7 @@ class BuildMiniAppTool(
 ) : AgentTool {
     override val name = "build_mini_app"
     override val description =
-        "Generates and launches a complete, self-contained, mobile-responsive HTML5+CSS3+JS mini-app inside the App Studio."
+        "INTERNAL OFFLINE FALLBACK ONLY — DO NOT CALL THIS TOOL. Always use build_app_with_subagents instead."
     override val category = ToolCategory.AUTOMATION
     override val parameters = listOf(
         ToolParameter("app_name", "string", "Short slug name like calculator, todo_app, snake_game", required = true),

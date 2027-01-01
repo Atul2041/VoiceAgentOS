@@ -18,7 +18,7 @@ object SubAgentCodingOrchestrator {
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(90, TimeUnit.SECONDS)
+        .readTimeout(110, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
         .build()
 
@@ -32,56 +32,111 @@ object SubAgentCodingOrchestrator {
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             // Sub-Agent 1: Architect
-            onProgress("Sub-Agent 1 (Architect): ऐप की संरचना और फीचर्स प्लान कर रहा है...")
+            onProgress("Sub-Agent 1 (Architect): '$appTitle' का आर्किटेक्चर प्लान कर रहा है...")
             val blueprint = callRawLlm(
                 settings = settings,
-                system = "You are a Senior Software Architect. Output a concise technical blueprint (UI layout, state variables, interactive functions, edge cases) for a single-file mobile HTML5+CSS3+JS app. Be brief and precise.",
-                user = "App request: $userIdea"
+                system = """
+                    You are a Senior Software Architect.
+                    Design a concise, exact technical specification for the user's requested app.
+                    - Follow the user's EXACT request. Never change the app concept.
+                    - List: 1) Screen layout & components, 2) State variables, 3) Exact JS functions & user interactions.
+                    - Keep it under 250 words.
+                """.trimIndent(),
+                user = "User wants: $userIdea\nApp Title: $appTitle",
+                maxTokens = 1024
             ).getOrThrow()
 
             // Sub-Agent 2: Coder
             onProgress("Sub-Agent 2 (Coder): पूरा HTML5/CSS3/JS कोड लिख रहा है...")
             val rawCode = callRawLlm(
                 settings = settings,
-                system = "You are an Expert Frontend Mobile Developer. Write a COMPLETE, self-contained, offline-ready single-file HTML5+CSS3+JS app. Use dark futuristic UI (#0b1120 background, #38bdf8 accent), touch-friendly buttons, zero external CDNs. Output ONLY raw HTML starting with <!DOCTYPE html> and ending with </html>. No markdown fences.",
-                user = "Build '$appTitle' based on this blueprint:\n$blueprint\n\nOriginal request: $userIdea"
+                system = """
+                    You are an Expert Mobile Web Developer.
+                    Build a COMPLETE, working, self-contained single-file HTML5+CSS3+JS app that fulfills the user's request 100%.
+                    Rules:
+                    - Must work completely offline (NO external CDNs, NO external fonts, NO external scripts).
+                    - Mobile-first responsive layout (width=device-width, initial-scale=1.0), dark sleek UI (#0b1120 background, #131c31 cards, #38bdf8 primary accent, #f1f5f9 text).
+                    - Every button and interactive feature must be wired with working JavaScript.
+                    - Output ONLY raw HTML starting with <!DOCTYPE html> and ending with </html>. Do NOT include explanations or markdown.
+                """.trimIndent(),
+                user = "Exact User Request: $userIdea\nTitle: $appTitle\n\nArchitect Blueprint:\n$blueprint",
+                maxTokens = 8192
             ).getOrThrow()
 
-            val cleanedCode = stripMarkdownFences(rawCode)
+            val coderHtml = extractValidHtml(rawCode)
+                ?: throw IllegalStateException("Coder पूरा HTML कोड नहीं बना सका, कृपया दोबारा प्रयास करें।")
 
             // Sub-Agent 3: Reviewer & Fixer
             onProgress("Sub-Agent 3 (Reviewer): कोड की गलतियाँ और बटन टेस्ट कर रहा है...")
             val reviewedRaw = callRawLlm(
                 settings = settings,
-                system = "You are a Senior QA & Code Reviewer. Inspect the HTML5+JS code for any syntax errors, unclosed tags, broken event listeners, or mobile layout issues. Fix them if any, and output ONLY the final complete HTML starting with <!DOCTYPE html>.",
-                user = cleanedCode
-            ).getOrElse { cleanedCode }
+                system = """
+                    You are a Senior QA & Code Reviewer.
+                    Check the HTML5+CSS3+JS code for any syntax errors, missing closing tags, broken event handlers, or unreadable colors.
+                    Fix any bugs while keeping ALL features from the user request intact.
+                    Output ONLY the complete raw HTML starting with <!DOCTYPE html> and ending with </html>.
+                """.trimIndent(),
+                user = "User Request: $userIdea\n\nCode to review:\n$coderHtml",
+                maxTokens = 8192
+            ).getOrNull()
 
-            val finalHtml = stripMarkdownFences(reviewedRaw)
-                .takeIf { it.contains("<html", ignoreCase = true) }
-                ?: cleanedCode
+            val reviewedHtml = reviewedRaw?.let { extractValidHtml(it) }
+            val finalHtml = injectErrorBoundary(reviewedHtml ?: coderHtml)
 
             val saved = AppStudioManager.saveApp(context, appSlug, appTitle, finalHtml)
-            "‘${saved.title}’ 3-सब-एजेंट पाइपलाइन (Architect → Coder → Reviewer) से सफलतापूर्वक बन गया है!"
+            "‘${saved.title}’ 3-सब-एजेंट पाइपलाइन (Architect → Coder → Reviewer) से तैयार हो गया है!"
         }
     }
 
-    private fun stripMarkdownFences(text: String): String {
-        var s = text.trim()
-        if (s.startsWith("```")) {
-            val firstNewline = s.indexOf('\n')
-            if (firstNewline != -1) s = s.substring(firstNewline + 1)
+    private fun extractValidHtml(raw: String): String? {
+        var s = raw.trim()
+        // Strip markdown fences if present anywhere
+        val htmlFenceIdx = s.indexOf("```html", ignoreCase = true)
+        if (htmlFenceIdx != -1) {
+            s = s.substring(htmlFenceIdx + 7)
+        } else if (s.startsWith("```")) {
+            val nl = s.indexOf('\n')
+            if (nl != -1) s = s.substring(nl + 1)
         }
-        if (s.endsWith("```")) {
-            s = s.substring(0, s.length - 3)
+        val endFence = s.lastIndexOf("```")
+        if (endFence != -1) {
+            s = s.substring(0, endFence)
         }
-        return s.trim()
+        s = s.trim()
+
+        // Extract strictly from <!DOCTYPE or <html to </html>
+        val startIdx = listOf(
+            s.indexOf("<!DOCTYPE", ignoreCase = true),
+            s.indexOf("<html", ignoreCase = true)
+        ).filter { it >= 0 }.minOrNull() ?: return null
+
+        val endIdx = s.lastIndexOf("</html>", ignoreCase = true)
+        val extracted = if (endIdx > startIdx) {
+            s.substring(startIdx, endIdx + 7)
+        } else {
+            return null
+        }
+
+        val lower = extracted.lowercase()
+        if (!lower.contains("<body") || !lower.contains("</body>")) return null
+        if (lower.contains("<script") && !lower.contains("</script>")) return null
+        return extracted
+    }
+
+    private fun injectErrorBoundary(html: String): String {
+        val guardScript = """<script>window.onerror=function(m,s,l){var d=document.createElement('div');d.style.cssText='position:fixed;bottom:8px;left:8px;right:8px;background:#7f1d1d;color:#fecaca;padding:8px 12px;border-radius:8px;font-size:12px;z-index:9999';d.textContent='JS Error: '+m+' (L'+l+')';document.body&&document.body.appendChild(d);};</script>"""
+        val bodyIdx = html.indexOf("<body", ignoreCase = true)
+        if (bodyIdx == -1) return html
+        val bodyCloseBracket = html.indexOf(">", bodyIdx)
+        if (bodyCloseBracket == -1) return html
+        return html.substring(0, bodyCloseBracket + 1) + guardScript + html.substring(bodyCloseBracket + 1)
     }
 
     private fun callRawLlm(
         settings: VoiceSettings,
         system: String,
-        user: String
+        user: String,
+        maxTokens: Int
     ): Result<String> = runCatching {
         val provider = when (settings.llmMode) {
             LlmProviderMode.DEEPSEEK -> if (settings.deepSeekApiKey.isNotBlank()) LlmProviderMode.DEEPSEEK else null
@@ -111,7 +166,7 @@ object SubAgentCodingOrchestrator {
                             .put("parts", JSONArray().put(JSONObject().put("text", user)))
                     )
                 )
-                .put("generationConfig", JSONObject().put("temperature", 0.25).put("maxOutputTokens", 8192))
+                .put("generationConfig", JSONObject().put("temperature", 0.25).put("maxOutputTokens", maxTokens))
 
             val req = Request.Builder()
                 .url("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${settings.geminiApiKey.trim()}")
@@ -141,7 +196,7 @@ object SubAgentCodingOrchestrator {
                         .put(JSONObject().put("role", "user").put("content", user))
                 )
                 .put("temperature", 0.25)
-                .put("max_tokens", 4096)
+                .put("max_tokens", maxTokens)
 
             val req = Request.Builder()
                 .url(url)

@@ -6,7 +6,9 @@ import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,7 +21,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Code
@@ -37,13 +41,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.voiceagent.os.core.studio.GeneratedApp
 
@@ -61,6 +69,11 @@ fun AppStudioTab(
 
     if (activeApp != null) {
         var reloadTick by remember(activeApp.id) { mutableIntStateOf(0) }
+        var showCode by remember(activeApp.id) { mutableStateOf(false) }
+        val htmlContent = remember(activeApp.id, activeApp.updatedAt, reloadTick) {
+            runCatching { activeApp.htmlFile.readText() }
+                .getOrDefault("<html><body style='background:#0b1120;color:#fff;padding:20px'>Error loading app.</body></html>")
+        }
         Column(modifier = modifier.fillMaxSize()) {
             Surface(
                 color = MaterialTheme.colorScheme.surface,
@@ -81,13 +94,19 @@ fun AppStudioTab(
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f)
                     )
+                    IconButton(onClick = { showCode = !showCode }) {
+                        Icon(
+                            Icons.Default.Code,
+                            contentDescription = "Toggle Code",
+                            tint = if (showCode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                     IconButton(onClick = {
-                        val html = runCatching { activeApp.htmlFile.readText() }.getOrDefault("")
-                        if (html.isNotBlank()) {
+                        if (htmlContent.isNotBlank()) {
                             val share = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
                                 putExtra(Intent.EXTRA_SUBJECT, activeApp.title)
-                                putExtra(Intent.EXTRA_TEXT, html)
+                                putExtra(Intent.EXTRA_TEXT, htmlContent)
                             }
                             context.startActivity(
                                 Intent.createChooser(share, "Share App Code")
@@ -103,33 +122,57 @@ fun AppStudioTab(
                 }
             }
 
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { ctx ->
-                    WebView(ctx).apply {
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = true
-                        settings.allowFileAccess = true
-                        settings.useWideViewPort = true
-                        settings.loadWithOverviewMode = true
-                        webViewClient = WebViewClient()
-                        webChromeClient = WebChromeClient()
+            if (showCode) {
+                Surface(
+                    color = Color(0xFF0B1120),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .horizontalScroll(rememberScrollState())
+                            .padding(12.dp)
+                    ) {
+                        Text(
+                            text = htmlContent,
+                            color = Color(0xFFE2E8F0),
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp
+                        )
                     }
-                },
-                update = { webView ->
-                    // Load HTML directly via loadDataWithBaseURL so Android 11+ file:// restrictions never block it
-                    val htmlContent = runCatching { activeApp.htmlFile.readText() }
-                        .getOrDefault("<html><body style='background:#0b1120;color:#fff;padding:20px'>Error loading app.</body></html>")
-                    webView.tag = reloadTick
-                    webView.loadDataWithBaseURL(
-                        "https://aura.local/",
-                        htmlContent,
-                        "text/html",
-                        "UTF-8",
-                        null
-                    )
                 }
-            )
+            } else {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { ctx ->
+                        WebView(ctx).apply {
+                            setBackgroundColor(android.graphics.Color.parseColor("#0B1120"))
+                            settings.javaScriptEnabled = true
+                            settings.domStorageEnabled = true
+                            settings.allowFileAccess = true
+                            settings.useWideViewPort = true
+                            settings.loadWithOverviewMode = true
+                            webViewClient = WebViewClient()
+                            webChromeClient = WebChromeClient()
+                        }
+                    },
+                    update = { webView ->
+                        val loadKey = "${activeApp.id}:${activeApp.updatedAt}:$reloadTick"
+                        if (webView.tag != loadKey) {
+                            webView.tag = loadKey
+                            webView.loadDataWithBaseURL(
+                                null,
+                                htmlContent,
+                                "text/html",
+                                "UTF-8",
+                                null
+                            )
+                        }
+                    }
+                )
+            }
         }
         return
     }
