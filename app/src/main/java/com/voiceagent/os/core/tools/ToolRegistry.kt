@@ -194,6 +194,11 @@ object ToolRegistry {
         register(OpenRecentsTool())
         register(OpenNotificationsPanelTool())
         register(TakeScreenshotTool())
+        register(TapCoordinatesTool())
+        register(SwipeScreenTool())
+        register(LongPressTextTool())
+        register(OpenQuickSettingsTool())
+        register(LockScreenTool())
         // Phase 6 Advanced AI, Overlay, Notifications, Routines & Sensors
         register(ToggleFloatingOrbTool())
         register(ReadNotificationsTool())

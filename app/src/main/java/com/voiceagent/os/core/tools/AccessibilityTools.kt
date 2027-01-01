@@ -48,16 +48,18 @@ class TapScreenTextTool : AgentTool {
 
 class TypeOnScreenTool : AgentTool {
     override val name = "type_on_screen"
-    override val description = "Types text into the active or editable input field on screen."
+    override val description = "Types text into the active or specified input field on screen."
     override val category = ToolCategory.AUTOMATION
     override val parameters = listOf(
-        ToolParameter("text", "string", "Text to type", required = true)
+        ToolParameter("text", "string", "Text to type", required = true),
+        ToolParameter("target_field", "string", "Optional label/hint of the input box", required = false)
     )
 
     override suspend fun execute(context: Context, params: Map<String, Any?>): ToolResult {
         val svc = requireService() ?: return ToolResult(false, NOT_ENABLED_MSG)
         val text = (params["text"] as? String).orEmpty()
-        val ok = svc.typeText(text)
+        val targetField = params["target_field"] as? String
+        val ok = svc.typeText(text, targetField)
         return if (ok) {
             ToolResult(true, "स्क्रीन पर \"$text\" टाइप कर दिया गया है।")
         } else {
@@ -147,5 +149,90 @@ class TakeScreenshotTool : AgentTool {
         } else {
             ToolResult(false, "इस Android वर्ज़न पर ऑटो-स्क्रीनशॉट समर्थित नहीं है।")
         }
+    }
+}
+
+class TapCoordinatesTool : AgentTool {
+    override val name = "tap_coordinates"
+    override val description = "Taps an exact (x, y) coordinate on screen obtained from read_screen."
+    override val category = ToolCategory.AUTOMATION
+    override val parameters = listOf(
+        ToolParameter("x", "integer", "X pixel coordinate", required = true),
+        ToolParameter("y", "integer", "Y pixel coordinate", required = true)
+    )
+
+    override suspend fun execute(context: Context, params: Map<String, Any?>): ToolResult {
+        val svc = requireService() ?: return ToolResult(false, NOT_ENABLED_MSG)
+        val x = (params["x"] as? Number)?.toFloat() ?: return ToolResult(false, "X कोऑर्डिनेट बताएं।")
+        val y = (params["y"] as? Number)?.toFloat() ?: return ToolResult(false, "Y कोऑर्डिनेट बताएं।")
+        val ok = svc.tapAt(x, y)
+        return if (ok) ToolResult(true, "स्क्रीन पर (${x.toInt()}, ${y.toInt()}) पर टैप किया गया।")
+        else ToolResult(false, "टैप नहीं हो सका।")
+    }
+}
+
+class SwipeScreenTool : AgentTool {
+    override val name = "swipe_screen"
+    override val description = "Swipes on screen from (start_x, start_y) to (end_x, end_y)."
+    override val category = ToolCategory.AUTOMATION
+    override val parameters = listOf(
+        ToolParameter("start_x", "integer", "Start X coordinate", required = true),
+        ToolParameter("start_y", "integer", "Start Y coordinate", required = true),
+        ToolParameter("end_x", "integer", "End X coordinate", required = true),
+        ToolParameter("end_y", "integer", "End Y coordinate", required = true)
+    )
+
+    override suspend fun execute(context: Context, params: Map<String, Any?>): ToolResult {
+        val svc = requireService() ?: return ToolResult(false, NOT_ENABLED_MSG)
+        val sx = (params["start_x"] as? Number)?.toFloat() ?: 500f
+        val sy = (params["start_y"] as? Number)?.toFloat() ?: 1200f
+        val ex = (params["end_x"] as? Number)?.toFloat() ?: 500f
+        val ey = (params["end_y"] as? Number)?.toFloat() ?: 400f
+        val ok = svc.swipe(sx, sy, ex, ey)
+        return if (ok) ToolResult(true, "स्क्रीन स्वाइप की गई।") else ToolResult(false, "स्वाइप नहीं हो सका।")
+    }
+}
+
+class LongPressTextTool : AgentTool {
+    override val name = "long_press_text"
+    override val description = "Finds a visible element by text and performs a long press on it."
+    override val category = ToolCategory.AUTOMATION
+    override val parameters = listOf(
+        ToolParameter("text", "string", "Visible label or text to long-press", required = true)
+    )
+
+    override suspend fun execute(context: Context, params: Map<String, Any?>): ToolResult {
+        val svc = requireService() ?: return ToolResult(false, NOT_ENABLED_MSG)
+        val text = (params["text"] as? String).orEmpty().trim()
+        if (text.isBlank()) return ToolResult(false, "टेक्स्ट बताएं।")
+        val ok = svc.longPressByText(text)
+        return if (ok) ToolResult(true, "'$text' पर लॉन्ग-प्रेस किया गया।")
+        else ToolResult(false, "'$text' नहीं मिला।")
+    }
+}
+
+class OpenQuickSettingsTool : AgentTool {
+    override val name = "open_quick_settings"
+    override val description = "Opens Android Quick Settings tiles panel."
+    override val category = ToolCategory.AUTOMATION
+
+    override suspend fun execute(context: Context, params: Map<String, Any?>): ToolResult {
+        val svc = requireService() ?: return ToolResult(false, NOT_ENABLED_MSG)
+        svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS)
+        return ToolResult(true, "Quick Settings पैनल खोला गया।")
+    }
+}
+
+class LockScreenTool : AgentTool {
+    override val name = "lock_screen"
+    override val description = "Locks the phone screen immediately."
+    override val category = ToolCategory.AUTOMATION
+    override val requiresConfirmation = true
+
+    override suspend fun execute(context: Context, params: Map<String, Any?>): ToolResult {
+        val svc = requireService() ?: return ToolResult(false, NOT_ENABLED_MSG)
+        val ok = svc.lockScreenAction()
+        return if (ok) ToolResult(true, "स्क्रीन लॉक कर दी गई है।")
+        else ToolResult(false, "स्क्रीन लॉक नहीं हो सकी।")
     }
 }

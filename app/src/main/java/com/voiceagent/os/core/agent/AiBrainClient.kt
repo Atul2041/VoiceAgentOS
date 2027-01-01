@@ -55,14 +55,16 @@ You are AURA AI, a sharp, professional Android AI assistant and app builder.
         } else {
             ragHits.joinToString("\n") { "- [${it.title}]: ${it.content}" }
         }
-        val accActive = com.voiceagent.os.core.accessibility.AgentAccessibilityService.instance != null
+        val accSvc = com.voiceagent.os.core.accessibility.AgentAccessibilityService.instance
+        val accActive = accSvc != null
+        val activeAppPkg = accSvc?.getActivePackageName().orEmpty().ifBlank { "unknown" }
         val orbActive = com.voiceagent.os.core.overlay.FloatingOverlayService.isRunning
 
         return """
             $SYSTEM_PROMPT
             
             [Live Device State]
-            - Accessibility Automation: ${if (accActive) "ENABLED" else "DISABLED"}
+            - Accessibility Automation: ${if (accActive) "ENABLED (Screen Package: $activeAppPkg)" else "DISABLED"}
             - Floating AURA Orb: ${if (orbActive) "ENABLED" else "DISABLED"}
             
             [Remembered User Facts / Memory]

@@ -213,7 +213,7 @@ fun AgentHomeScreen(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
                 )
                 NavigationDrawerItem(
-                    label = { Text("मेमोरी और सभी टूल्स (${ToolRegistry.count()})") },
+                    label = { Text("मेमोरी (Memory)") },
                     selected = selectedTab == 4,
                     onClick = {
                         onSelectTab(4)
@@ -257,7 +257,7 @@ fun AgentHomeScreen(
                                 style = MaterialTheme.typography.titleLarge
                             )
                             Text(
-                                text = "$activeEngineLabel • ${ToolRegistry.count()} टूल्स",
+                                text = activeEngineLabel,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1125,28 +1125,21 @@ private fun MemoryAndToolsTab(modifier: Modifier = Modifier) {
 
         item {
             Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = "सक्रिय टूल्स (${allTools.size})",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.secondary
-            )
-        }
-        items(allTools, key = { it.name }) { tool ->
             Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(12.dp)) {
+                Column(modifier = Modifier.padding(14.dp)) {
                     Text(
-                        text = "${tool.name} • ${tool.category.name}",
-                        style = MaterialTheme.typography.labelMedium,
+                        text = "सिस्टम टूल्स सक्रिय",
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.colorScheme.secondary
                     )
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = tool.description,
+                        text = "सभी मोबाइल फीचर्स (स्क्रीन कंट्रोल, कॉल, SMS, ऐप्स, मीडिया, नेविगेशन, कोडिंग, सेंसर) बैकग्राउंड में तैयार हैं और आपकी अनुमति के अनुसार काम करते हैं।",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
