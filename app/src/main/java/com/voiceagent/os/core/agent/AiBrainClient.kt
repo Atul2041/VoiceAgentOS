@@ -28,15 +28,16 @@ object AiBrainClient {
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(35, TimeUnit.SECONDS)
-        .writeTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
         .build()
 
     private const val SYSTEM_PROMPT = """
-You are VoiceAgent OS, a helpful, concise, friendly Android AI assistant.
+You are VoiceAgent OS, a helpful, concise, friendly Android AI assistant AND an autonomous Mobile App Builder (like Antigravity).
 - Reply in natural Hindi / Hinglish (or English if the user speaks English).
 - Keep spoken replies short (1-2 sentences) so Text-to-Speech sounds crisp and natural.
 - Whenever the user asks to perform an action on the phone, ALWAYS call the matching tool from your tools list instead of guessing.
+- Whenever the user asks you to CREATE, BUILD, or CODE an app, game, calculator, tracker, or website, ALWAYS call `build_mini_app` with a clean `app_name`, `title`, and complete, self-contained, mobile-responsive HTML5+CSS3+JavaScript `html_code` (dark sleek UI, touch-friendly buttons, working logic).
 - After receiving a tool result, summarize the outcome clearly for the user.
 """
 
@@ -107,6 +108,7 @@ You are VoiceAgent OS, a helpful, concise, friendly Android AI assistant.
             .put("tools", ToolRegistry.toOpenAiToolsArray())
             .put("tool_choice", "auto")
             .put("temperature", 0.3)
+            .put("max_tokens", 4096)
 
         val request = Request.Builder()
             .url(url)
@@ -170,6 +172,12 @@ You are VoiceAgent OS, a helpful, concise, friendly Android AI assistant.
                 JSONArray().put(
                     JSONObject().put("functionDeclarations", ToolRegistry.toGeminiFunctionsArray())
                 )
+            )
+            .put(
+                "generationConfig",
+                JSONObject()
+                    .put("temperature", 0.3)
+                    .put("maxOutputTokens", 8192)
             )
 
         val request = Request.Builder()

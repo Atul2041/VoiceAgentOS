@@ -160,6 +160,35 @@ object ToolRegistry {
         register(ComposeMessageTool())
         register(SetRingerModeTool())
         register(OpenSystemSettingsTool())
+        // Phase 4 Core Mobile Tools
+        register(GetStorageInfoTool())
+        register(GetRamInfoTool())
+        register(GetNetworkStatusTool())
+        register(GetClipboardTextTool())
+        register(SetClipboardTextTool())
+        register(VibratePhoneTool())
+        register(ListInstalledAppsTool())
+        register(MediaControlTool())
+        register(SetVolumePercentTool())
+        register(PlayYouTubeSearchTool())
+        register(OpenMapsNavigationTool())
+        register(SearchNearbyPlacesTool())
+        register(FindContactTool())
+        register(DialNumberTool())
+        register(SendEmailTool())
+        register(AddCalendarEventTool())
+        register(CreateQuickNoteTool())
+        register(ListQuickNotesTool())
+        register(DeleteQuickNoteTool())
+        register(ShareTextTool())
+        // App Studio Tools
+        register(ListGeneratedAppsTool())
+        register(DeleteGeneratedAppTool())
+    }
+
+    fun registerAppStudioCallbacks(onOpenStudio: () -> Unit) {
+        register(BuildMiniAppTool(onAppBuilt = onOpenStudio))
+        register(OpenGeneratedAppTool(onAppOpened = onOpenStudio))
     }
 
     fun register(tool: AgentTool) {

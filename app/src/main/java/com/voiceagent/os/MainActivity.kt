@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,6 +24,7 @@ import androidx.lifecycle.lifecycleScope
 import com.voiceagent.os.core.agent.AgentOrchestrator
 import com.voiceagent.os.core.agent.PendingConfirmation
 import com.voiceagent.os.core.permissions.PermissionManager
+import com.voiceagent.os.core.studio.AppStudioManager
 import com.voiceagent.os.core.tools.ToolRegistry
 import com.voiceagent.os.core.voice.AgentLogEntry
 import com.voiceagent.os.core.voice.AgentState
@@ -37,18 +39,28 @@ class MainActivity : ComponentActivity() {
     private lateinit var voiceManager: VoiceManager
     private lateinit var orchestrator: AgentOrchestrator
     private var pendingConfirmationState = mutableStateOf<PendingConfirmation?>(null)
+    private var selectedTabState = mutableIntStateOf(0)
 
     private val logs = mutableStateListOf(
         AgentLogEntry(
             id = 1L,
             speaker = "Agent",
-            text = "नमस्ते! Phase 3 (Pro AI Brain + Voice + 15 टूल्स) तैयार है। माइक दबाकर कुछ भी बोलें — जैसे 'YouTube खोलो', '5 मिनट का टाइमर लगाओ', या 'बैटरी बताओ'।"
+            text = "नमस्ते! Phase 4 + Self-Coding App Studio तैयार है (${ToolRegistry.count()} टूल्स)। अब आप काम भी करवा सकते हैं और बोलकर नए ऐप्स भी बनवा सकते हैं!"
         )
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+
+        AppStudioManager.refresh(this)
+        ToolRegistry.registerAppStudioCallbacks(
+            onOpenStudio = {
+                runOnUiThread {
+                    selectedTabState.intValue = 1
+                }
+            }
+        )
 
         voiceManager = VoiceManager(
             context = this,
@@ -73,12 +85,15 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             VoiceAgentTheme {
+                val selectedTab by selectedTabState
                 val agentState by voiceManager.agentState.collectAsState()
                 val partialTranscript by voiceManager.partialTranscript.collectAsState()
                 val rmsLevel by voiceManager.rmsLevel.collectAsState()
                 val isMuted by voiceManager.isMuted.collectAsState()
                 val language by voiceManager.language.collectAsState()
                 val voiceSettings by voiceManager.settings.collectAsState()
+                val generatedApps by AppStudioManager.apps.collectAsState()
+                val activeApp by AppStudioManager.activeApp.collectAsState()
                 val pendingConfirmation by pendingConfirmationState
                 val activeEngineLabel =
                     "${voiceManager.activeBrainLabel()} • ${voiceManager.activeSttLabel()} • ${voiceManager.activeTtsLabel()}"
@@ -118,6 +133,8 @@ class MainActivity : ComponentActivity() {
                 }
 
                 AgentHomeScreen(
+                    selectedTab = selectedTab,
+                    onSelectTab = { selectedTabState.intValue = it },
                     agentState = agentState,
                     partialTranscript = partialTranscript,
                     rmsLevel = rmsLevel,
@@ -127,6 +144,8 @@ class MainActivity : ComponentActivity() {
                     voiceSettings = voiceSettings,
                     pendingConfirmation = pendingConfirmation,
                     logs = logs,
+                    generatedApps = generatedApps,
+                    activeApp = activeApp,
                     permissionSnapshot = permissionSnapshot,
                     onOrbClick = {
                         if (agentState == AgentState.LISTENING) {
@@ -166,6 +185,15 @@ class MainActivity : ComponentActivity() {
                             orchestrator.confirmPendingAction(approved, voiceManager.settings.value)
                         }
                     },
+                    onSelectGeneratedApp = { app ->
+                        AppStudioManager.setActiveApp(app)
+                    },
+                    onCloseActiveApp = {
+                        AppStudioManager.setActiveApp(null)
+                    },
+                    onDeleteGeneratedApp = { app ->
+                        AppStudioManager.deleteApp(this, app.id)
+                    },
                     onSaveVoiceSettings = { newSettings ->
                         voiceManager.updateSettings(newSettings)
                         val summary =
@@ -173,7 +201,7 @@ class MainActivity : ComponentActivity() {
                         appendLog("System", "Pro AI & Voice सेटिंग्स सेव हुईं: $summary")
                     },
                     onTestProVoice = {
-                        voiceManager.speak("नमस्ते भाई! VoiceAgent OS का प्रोफ़ेशनल एआई और वॉइस इंजन अब पूरी तरह तैयार है।")
+                        voiceManager.speak("नमस्ते भाई! VoiceAgent OS अब 35 से ज़्यादा टूल्स और Self-Coding App Studio के साथ पूरी तरह तैयार है।")
                     },
                     onRequestPermissions = { permissions ->
                         permissionLauncher.launch(permissions.toTypedArray())

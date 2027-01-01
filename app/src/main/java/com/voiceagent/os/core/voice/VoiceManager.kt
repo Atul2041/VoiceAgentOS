@@ -69,6 +69,16 @@ class VoiceManager(
     val settings: StateFlow<VoiceSettings> = _settings.asStateFlow()
 
     init {
+        runCatching {
+            val cutoff = System.currentTimeMillis() - 3600_000L
+            context.cacheDir.listFiles()?.forEach { file ->
+                if ((file.name.startsWith("voice_cmd_") || file.name.startsWith("tts_")) &&
+                    file.lastModified() < cutoff
+                ) {
+                    file.delete()
+                }
+            }
+        }
         tts = TextToSpeech(context.applicationContext, this)
         tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {

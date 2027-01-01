@@ -31,6 +31,7 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Security
@@ -60,7 +61,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -79,6 +79,7 @@ import com.voiceagent.os.core.permissions.PermissionGroup
 import com.voiceagent.os.core.permissions.PermissionManager
 import com.voiceagent.os.core.permissions.PermissionSnapshot
 import com.voiceagent.os.core.permissions.SpecialPermission
+import com.voiceagent.os.core.studio.GeneratedApp
 import com.voiceagent.os.core.tools.ToolRegistry
 import com.voiceagent.os.core.voice.AgentLogEntry
 import com.voiceagent.os.core.voice.AgentState
@@ -91,6 +92,8 @@ import com.voiceagent.os.core.voice.VoiceSettings
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AgentHomeScreen(
+    selectedTab: Int,
+    onSelectTab: (Int) -> Unit,
     agentState: AgentState,
     partialTranscript: String,
     rmsLevel: Float,
@@ -100,6 +103,8 @@ fun AgentHomeScreen(
     voiceSettings: VoiceSettings,
     pendingConfirmation: PendingConfirmation?,
     logs: List<AgentLogEntry>,
+    generatedApps: List<GeneratedApp>,
+    activeApp: GeneratedApp?,
     permissionSnapshot: PermissionSnapshot,
     onOrbClick: () -> Unit,
     onStopSpeaking: () -> Unit,
@@ -108,12 +113,14 @@ fun AgentHomeScreen(
     onRunTool: (String, Map<String, Any?>) -> Unit,
     onSendCommand: (String) -> Unit,
     onConfirmAction: (Boolean) -> Unit,
+    onSelectGeneratedApp: (GeneratedApp) -> Unit,
+    onCloseActiveApp: () -> Unit,
+    onDeleteGeneratedApp: (GeneratedApp) -> Unit,
     onSaveVoiceSettings: (VoiceSettings) -> Unit,
     onTestProVoice: () -> Unit,
     onRequestPermissions: (List<String>) -> Unit,
     onOpenSpecialPermission: (SpecialPermission) -> Unit
 ) {
-    var selectedTab by remember { mutableIntStateOf(0) }
     var commandInput by remember { mutableStateOf("") }
 
     if (pendingConfirmation != null) {
@@ -187,21 +194,27 @@ fun AgentHomeScreen(
             NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                 NavigationBarItem(
                     selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
+                    onClick = { onSelectTab(0) },
                     icon = { Icon(Icons.Default.Mic, contentDescription = "Agent") },
                     label = { Text("एजेंट") }
                 )
                 NavigationBarItem(
                     selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    icon = { Icon(Icons.Default.Security, contentDescription = "Permissions") },
-                    label = { Text("अनुमति केंद्र") }
+                    onClick = { onSelectTab(1) },
+                    icon = { Icon(Icons.Default.Code, contentDescription = "App Studio") },
+                    label = { Text("App Studio") }
                 )
                 NavigationBarItem(
                     selected = selectedTab == 2,
-                    onClick = { selectedTab = 2 },
+                    onClick = { onSelectTab(2) },
+                    icon = { Icon(Icons.Default.Security, contentDescription = "Permissions") },
+                    label = { Text("अनुमति") }
+                )
+                NavigationBarItem(
+                    selected = selectedTab == 3,
+                    onClick = { onSelectTab(3) },
                     icon = { Icon(Icons.Default.Tune, contentDescription = "Pro Voice") },
-                    label = { Text("Pro Voice") }
+                    label = { Text("Pro AI") }
                 )
             }
         }
@@ -225,7 +238,15 @@ fun AgentHomeScreen(
                     }
                 }
             )
-            1 -> PermissionCenterTab(
+            1 -> AppStudioTab(
+                modifier = Modifier.padding(innerPadding),
+                apps = generatedApps,
+                activeApp = activeApp,
+                onSelectApp = onSelectGeneratedApp,
+                onCloseActiveApp = onCloseActiveApp,
+                onDeleteApp = onDeleteGeneratedApp
+            )
+            2 -> PermissionCenterTab(
                 modifier = Modifier.padding(innerPadding),
                 snapshot = permissionSnapshot,
                 onRequestAllRuntime = {
