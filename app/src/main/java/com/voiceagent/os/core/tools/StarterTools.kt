@@ -12,6 +12,14 @@ class ToggleTorchTool : AgentTool {
     override val name: String = "toggle_torch"
     override val description: String = "Turns the device flashlight/torch ON or OFF."
     override val category: ToolCategory = ToolCategory.UTILITY
+    override val parameters: List<ToolParameter> = listOf(
+        ToolParameter(
+            name = "enable",
+            type = "boolean",
+            description = "true to turn ON flashlight, false to turn OFF",
+            required = true
+        )
+    )
 
     override suspend fun execute(context: Context, params: Map<String, Any?>): ToolResult {
         val turnOn = (params["enable"] as? Boolean) ?: true
@@ -38,8 +46,17 @@ class ToggleTorchTool : AgentTool {
 
 class AdjustVolumeTool : AgentTool {
     override val name: String = "adjust_volume"
-    override val description: String = "Increases or decreases media volume."
+    override val description: String = "Increases, decreases, or mutes media volume."
     override val category: ToolCategory = ToolCategory.MEDIA
+    override val parameters: List<ToolParameter> = listOf(
+        ToolParameter(
+            name = "direction",
+            type = "string",
+            description = "Volume action: up, down, or mute",
+            required = true,
+            enumValues = listOf("up", "down", "mute")
+        )
+    )
 
     override suspend fun execute(context: Context, params: Map<String, Any?>): ToolResult {
         val direction = (params["direction"] as? String) ?: "up"

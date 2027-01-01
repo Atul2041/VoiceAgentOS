@@ -3,6 +3,8 @@ package com.voiceagent.os.core.tools
 import android.content.Context
 import android.os.Build
 import com.voiceagent.os.core.permissions.PermissionManager
+import org.json.JSONArray
+import org.json.JSONObject
 
 enum class ToolCategory {
     SYSTEM,
@@ -11,6 +13,14 @@ enum class ToolCategory {
     UTILITY,
     AUTOMATION
 }
+
+data class ToolParameter(
+    val name: String,
+    val type: String, // "string", "boolean", "integer"
+    val description: String,
+    val required: Boolean = false,
+    val enumValues: List<String> = emptyList()
+)
 
 data class ToolResult(
     val success: Boolean,
@@ -24,13 +34,78 @@ interface AgentTool {
     val category: ToolCategory
     val requiresConfirmation: Boolean
         get() = false
+    val parameters: List<ToolParameter>
+        get() = emptyList()
 
     suspend fun execute(context: Context, params: Map<String, Any?>): ToolResult
 }
 
+fun AgentTool.toOpenAiToolJson(): JSONObject {
+    val props = JSONObject()
+    val requiredArr = JSONArray()
+    for (p in parameters) {
+        val pObj = JSONObject()
+            .put("type", p.type)
+            .put("description", p.description)
+        if (p.enumValues.isNotEmpty()) {
+            pObj.put("enum", JSONArray(p.enumValues))
+        }
+        props.put(p.name, pObj)
+        if (p.required) {
+            requiredArr.put(p.name)
+        }
+    }
+    val paramsObj = JSONObject()
+        .put("type", "object")
+        .put("properties", props)
+    if (requiredArr.length() > 0) {
+        paramsObj.put("required", requiredArr)
+    }
+
+    return JSONObject()
+        .put("type", "function")
+        .put(
+            "function",
+            JSONObject()
+                .put("name", name)
+                .put("description", description)
+                .put("parameters", paramsObj)
+        )
+}
+
+fun AgentTool.toGeminiFunctionJson(): JSONObject {
+    val props = JSONObject()
+    val requiredArr = JSONArray()
+    for (p in parameters) {
+        val pObj = JSONObject()
+            .put("type", p.type.uppercase())
+            .put("description", p.description)
+        if (p.enumValues.isNotEmpty()) {
+            pObj.put("enum", JSONArray(p.enumValues))
+        }
+        props.put(p.name, pObj)
+        if (p.required) {
+            requiredArr.put(p.name)
+        }
+    }
+    val obj = JSONObject()
+        .put("name", name)
+        .put("description", description)
+    if (parameters.isNotEmpty()) {
+        val paramsObj = JSONObject()
+            .put("type", "OBJECT")
+            .put("properties", props)
+        if (requiredArr.length() > 0) {
+            paramsObj.put("required", requiredArr)
+        }
+        obj.put("parameters", paramsObj)
+    }
+    return obj
+}
+
 class GetDeviceInfoTool : AgentTool {
     override val name: String = "get_device_info"
-    override val description: String = "Returns basic device model, Android version, and SDK info."
+    override val description: String = "Returns device manufacturer, model, Android version, and SDK."
     override val category: ToolCategory = ToolCategory.SYSTEM
 
     override suspend fun execute(context: Context, params: Map<String, Any?>): ToolResult {
@@ -75,6 +150,16 @@ object ToolRegistry {
         register(ToggleTorchTool())
         register(AdjustVolumeTool())
         register(GetBatteryInfoTool())
+        register(GetDateTimeTool())
+        register(OpenAppTool())
+        register(SearchWebTool())
+        register(SetAlarmTool())
+        register(SetTimerTool())
+        register(OpenCameraTool())
+        register(MakeCallTool())
+        register(ComposeMessageTool())
+        register(SetRingerModeTool())
+        register(OpenSystemSettingsTool())
     }
 
     fun register(tool: AgentTool) {
@@ -86,4 +171,12 @@ object ToolRegistry {
     fun getTool(name: String): AgentTool? = tools[name]
 
     fun count(): Int = tools.size
+
+    fun toOpenAiToolsArray(): JSONArray = JSONArray().apply {
+        tools.values.forEach { put(it.toOpenAiToolJson()) }
+    }
+
+    fun toGeminiFunctionsArray(): JSONArray = JSONArray().apply {
+        tools.values.forEach { put(it.toGeminiFunctionJson()) }
+    }
 }

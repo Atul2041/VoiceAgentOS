@@ -1,0 +1,218 @@
+package com.voiceagent.os.core.agent
+
+import com.voiceagent.os.core.tools.ToolRegistry
+import com.voiceagent.os.core.voice.LlmProviderMode
+import com.voiceagent.os.core.voice.VoiceSettings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+data class ChatTurn(
+    val role: String, // "user", "assistant", "tool"
+    val content: String,
+    val toolName: String? = null
+)
+
+sealed class BrainDecision {
+    data class Reply(val text: String) : BrainDecision()
+    data class CallTool(val toolName: String, val args: Map<String, Any?>) : BrainDecision()
+}
+
+object AiBrainClient {
+
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(35, TimeUnit.SECONDS)
+        .writeTimeout(20, TimeUnit.SECONDS)
+        .build()
+
+    private const val SYSTEM_PROMPT = """
+You are VoiceAgent OS, a helpful, concise, friendly Android AI assistant.
+- Reply in natural Hindi / Hinglish (or English if the user speaks English).
+- Keep spoken replies short (1-2 sentences) so Text-to-Speech sounds crisp and natural.
+- Whenever the user asks to perform an action on the phone, ALWAYS call the matching tool from your tools list instead of guessing.
+- After receiving a tool result, summarize the outcome clearly for the user.
+"""
+
+    suspend fun think(
+        history: List<ChatTurn>,
+        settings: VoiceSettings
+    ): Result<BrainDecision> = withContext(Dispatchers.IO) {
+        val provider = resolveProvider(settings)
+        when (provider) {
+            LlmProviderMode.GEMINI -> callGemini(history, settings.geminiApiKey)
+            LlmProviderMode.GROQ -> callOpenAiCompatible(
+                url = "https://api.groq.com/openai/v1/chat/completions",
+                apiKey = settings.groqApiKey,
+                model = "llama-3.3-70b-versatile",
+                history = history
+            )
+            LlmProviderMode.OPENAI -> callOpenAiCompatible(
+                url = "https://api.openai.com/v1/chat/completions",
+                apiKey = settings.openAiApiKey,
+                model = "gpt-4o-mini",
+                history = history
+            )
+            else -> Result.failure(IllegalStateException("NO_API_KEY"))
+        }
+    }
+
+    fun hasAnyBrainKey(settings: VoiceSettings): Boolean =
+        settings.geminiApiKey.isNotBlank() ||
+            settings.groqApiKey.isNotBlank() ||
+            settings.openAiApiKey.isNotBlank()
+
+    private fun resolveProvider(settings: VoiceSettings): LlmProviderMode? {
+        return when (settings.llmMode) {
+            LlmProviderMode.GEMINI -> if (settings.geminiApiKey.isNotBlank()) LlmProviderMode.GEMINI else null
+            LlmProviderMode.GROQ -> if (settings.groqApiKey.isNotBlank()) LlmProviderMode.GROQ else null
+            LlmProviderMode.OPENAI -> if (settings.openAiApiKey.isNotBlank()) LlmProviderMode.OPENAI else null
+            LlmProviderMode.AUTO -> when {
+                settings.geminiApiKey.isNotBlank() -> LlmProviderMode.GEMINI
+                settings.groqApiKey.isNotBlank() -> LlmProviderMode.GROQ
+                settings.openAiApiKey.isNotBlank() -> LlmProviderMode.OPENAI
+                else -> null
+            }
+        }
+    }
+
+    private fun callOpenAiCompatible(
+        url: String,
+        apiKey: String,
+        model: String,
+        history: List<ChatTurn>
+    ): Result<BrainDecision> = runCatching {
+        val messages = JSONArray().apply {
+            put(JSONObject().put("role", "system").put("content", SYSTEM_PROMPT.trim()))
+            history.takeLast(12).forEach { turn ->
+                val role = if (turn.role == "tool") "user" else turn.role
+                val content = if (turn.role == "tool") {
+                    "[Tool '${turn.toolName}' Result]: ${turn.content}"
+                } else {
+                    turn.content
+                }
+                put(JSONObject().put("role", role).put("content", content))
+            }
+        }
+
+        val payload = JSONObject()
+            .put("model", model)
+            .put("messages", messages)
+            .put("tools", ToolRegistry.toOpenAiToolsArray())
+            .put("tool_choice", "auto")
+            .put("temperature", 0.3)
+
+        val request = Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer $apiKey")
+            .post(payload.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+
+        client.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                throw IllegalStateException("LLM (${response.code}): ${raw.take(140)}")
+            }
+            val msg = JSONObject(raw)
+                .getJSONArray("choices")
+                .getJSONObject(0)
+                .getJSONObject("message")
+
+            val toolCalls = msg.optJSONArray("tool_calls")
+            if (toolCalls != null && toolCalls.length() > 0) {
+                val fn = toolCalls.getJSONObject(0).getJSONObject("function")
+                val name = fn.getString("name")
+                val argsStr = fn.optString("arguments", "{}")
+                BrainDecision.CallTool(name, jsonToMap(JSONObject(argsStr)))
+            } else {
+                BrainDecision.Reply(msg.optString("content", "").trim())
+            }
+        }
+    }
+
+    private fun callGemini(
+        history: List<ChatTurn>,
+        apiKey: String
+    ): Result<BrainDecision> = runCatching {
+        val contents = JSONArray().apply {
+            history.takeLast(12).forEach { turn ->
+                val role = if (turn.role == "assistant") "model" else "user"
+                val text = if (turn.role == "tool") {
+                    "[Tool '${turn.toolName}' Result]: ${turn.content}"
+                } else {
+                    turn.content
+                }
+                put(
+                    JSONObject()
+                        .put("role", role)
+                        .put("parts", JSONArray().put(JSONObject().put("text", text)))
+                )
+            }
+        }
+
+        val payload = JSONObject()
+            .put(
+                "systemInstruction",
+                JSONObject().put(
+                    "parts",
+                    JSONArray().put(JSONObject().put("text", SYSTEM_PROMPT.trim()))
+                )
+            )
+            .put("contents", contents)
+            .put(
+                "tools",
+                JSONArray().put(
+                    JSONObject().put("functionDeclarations", ToolRegistry.toGeminiFunctionsArray())
+                )
+            )
+
+        val request = Request.Builder()
+            .url("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$apiKey")
+            .post(payload.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+
+        client.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                throw IllegalStateException("Gemini (${response.code}): ${raw.take(140)}")
+            }
+            val parts = JSONObject(raw)
+                .getJSONArray("candidates")
+                .getJSONObject(0)
+                .getJSONObject("content")
+                .getJSONArray("parts")
+
+            for (i in 0 until parts.length()) {
+                val part = parts.getJSONObject(i)
+                if (part.has("functionCall")) {
+                    val fc = part.getJSONObject("functionCall")
+                    val name = fc.getString("name")
+                    val args = fc.optJSONObject("args") ?: JSONObject()
+                    return@runCatching BrainDecision.CallTool(name, jsonToMap(args))
+                }
+            }
+
+            val text = (0 until parts.length())
+                .mapNotNull { parts.getJSONObject(it).optString("text").takeIf(String::isNotBlank) }
+                .joinToString(" ")
+                .trim()
+            BrainDecision.Reply(text.ifBlank { "कमांड पूरा हुआ।" })
+        }
+    }
+
+    private fun jsonToMap(obj: JSONObject): Map<String, Any?> {
+        val map = linkedMapOf<String, Any?>()
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            map[k] = obj.opt(k)
+        }
+        return map
+    }
+}

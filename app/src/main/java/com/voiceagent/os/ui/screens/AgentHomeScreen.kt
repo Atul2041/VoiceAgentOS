@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -54,6 +55,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -72,6 +74,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.voiceagent.os.core.agent.PendingConfirmation
 import com.voiceagent.os.core.permissions.PermissionGroup
 import com.voiceagent.os.core.permissions.PermissionManager
 import com.voiceagent.os.core.permissions.PermissionSnapshot
@@ -79,6 +82,7 @@ import com.voiceagent.os.core.permissions.SpecialPermission
 import com.voiceagent.os.core.tools.ToolRegistry
 import com.voiceagent.os.core.voice.AgentLogEntry
 import com.voiceagent.os.core.voice.AgentState
+import com.voiceagent.os.core.voice.LlmProviderMode
 import com.voiceagent.os.core.voice.SttEngineMode
 import com.voiceagent.os.core.voice.TtsEngineMode
 import com.voiceagent.os.core.voice.VoiceLanguage
@@ -94,6 +98,7 @@ fun AgentHomeScreen(
     language: VoiceLanguage,
     activeEngineLabel: String,
     voiceSettings: VoiceSettings,
+    pendingConfirmation: PendingConfirmation?,
     logs: List<AgentLogEntry>,
     permissionSnapshot: PermissionSnapshot,
     onOrbClick: () -> Unit,
@@ -102,6 +107,7 @@ fun AgentHomeScreen(
     onToggleLanguage: () -> Unit,
     onRunTool: (String, Map<String, Any?>) -> Unit,
     onSendCommand: (String) -> Unit,
+    onConfirmAction: (Boolean) -> Unit,
     onSaveVoiceSettings: (VoiceSettings) -> Unit,
     onTestProVoice: () -> Unit,
     onRequestPermissions: (List<String>) -> Unit,
@@ -109,6 +115,24 @@ fun AgentHomeScreen(
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     var commandInput by remember { mutableStateOf("") }
+
+    if (pendingConfirmation != null) {
+        AlertDialog(
+            onDismissRequest = { onConfirmAction(false) },
+            title = { Text("अनुमति कन्फर्म करें") },
+            text = { Text(pendingConfirmation.summary) },
+            confirmButton = {
+                Button(onClick = { onConfirmAction(true) }) {
+                    Text("हाँ, करें")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { onConfirmAction(false) }) {
+                    Text("रद्द करें")
+                }
+            }
+        )
+    }
 
     Scaffold(
         topBar = {
@@ -585,10 +609,12 @@ private fun ProVoiceSettingsTab(
     onSave: (VoiceSettings) -> Unit,
     onTestVoice: () -> Unit
 ) {
+    var geminiKey by remember(currentSettings) { mutableStateOf(currentSettings.geminiApiKey) }
     var groqKey by remember(currentSettings) { mutableStateOf(currentSettings.groqApiKey) }
     var elevenKey by remember(currentSettings) { mutableStateOf(currentSettings.elevenLabsApiKey) }
     var elevenVoiceId by remember(currentSettings) { mutableStateOf(currentSettings.elevenLabsVoiceId) }
     var openAiKey by remember(currentSettings) { mutableStateOf(currentSettings.openAiApiKey) }
+    var llmMode by remember(currentSettings) { mutableStateOf(currentSettings.llmMode) }
     var sttMode by remember(currentSettings) { mutableStateOf(currentSettings.sttMode) }
     var ttsMode by remember(currentSettings) { mutableStateOf(currentSettings.ttsMode) }
 
@@ -606,6 +632,47 @@ private fun ProVoiceSettingsTab(
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text(
+                        text = "Phase 3: AI Brain (स्मार्ट निर्णय और टूल्स)",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.tertiary
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Google Gemini 2.5 Flash या Groq Llama 3.3 जोड़ें ताकि एजेंट आपकी हर बात समझकर अपने-आप टूल्स चला सके।",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = geminiKey,
+                        onValueChange = { geminiKey = it },
+                        label = { Text("Google Gemini API Key (AIza...)") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(LlmProviderMode.entries) { mode ->
+                            FilterChip(
+                                selected = llmMode == mode,
+                                onClick = { llmMode = mode },
+                                label = { Text(mode.label, style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text(
                         text = "Pro STT (दुनिया का सबसे तेज़ सुनने वाला इंजन)",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
@@ -613,7 +680,7 @@ private fun ProVoiceSettingsTab(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Groq Whisper Large v3 Turbo: शोरगुल, हिंदी और Hinglish को 98%+ सटीकता से सुनता है।",
+                        text = "Groq Whisper Large v3 Turbo: शोरगुल, हिंदी और Hinglish को 98%+ सटीकता से सुनता है। (Groq Key AI Brain में भी काम करती है!)",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -679,7 +746,7 @@ private fun ProVoiceSettingsTab(
                     OutlinedTextField(
                         value = openAiKey,
                         onValueChange = { openAiKey = it },
-                        label = { Text("OpenAI API Key (वैकल्पिक — HD TTS)") },
+                        label = { Text("OpenAI API Key (वैकल्पिक — Brain & HD TTS)") },
                         visualTransformation = PasswordVisualTransformation(),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
@@ -708,11 +775,13 @@ private fun ProVoiceSettingsTab(
                         onSave(
                             VoiceSettings(
                                 groqApiKey = groqKey,
+                                geminiApiKey = geminiKey,
                                 elevenLabsApiKey = elevenKey,
                                 elevenLabsVoiceId = elevenVoiceId,
                                 openAiApiKey = openAiKey,
                                 sttMode = sttMode,
-                                ttsMode = ttsMode
+                                ttsMode = ttsMode,
+                                llmMode = llmMode
                             )
                         )
                     },

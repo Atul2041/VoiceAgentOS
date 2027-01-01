@@ -15,48 +15,64 @@ enum class TtsEngineMode(val label: String) {
     NATIVE("Android Native TTS")
 }
 
+enum class LlmProviderMode(val label: String) {
+    AUTO("Auto (Gemini / Groq / OpenAI)"),
+    GEMINI("Google Gemini 2.5 Flash"),
+    GROQ("Groq Llama 3.3 70B"),
+    OPENAI("OpenAI GPT-4o Mini")
+}
+
 data class VoiceSettings(
     val groqApiKey: String = "",
+    val geminiApiKey: String = "",
     val elevenLabsApiKey: String = "",
     val elevenLabsVoiceId: String = "EXAVITQu4vr4xnSDxMaL",
     val openAiApiKey: String = "",
     val sttMode: SttEngineMode = SttEngineMode.AUTO,
-    val ttsMode: TtsEngineMode = TtsEngineMode.AUTO
+    val ttsMode: TtsEngineMode = TtsEngineMode.AUTO,
+    val llmMode: LlmProviderMode = LlmProviderMode.AUTO
 )
 
 object VoiceSettingsStore {
     private const val PREFS_NAME = "voice_agent_pro_prefs"
     private const val KEY_GROQ = "groq_api_key"
+    private const val KEY_GEMINI = "gemini_api_key"
     private const val KEY_ELEVEN = "elevenlabs_api_key"
     private const val KEY_ELEVEN_VOICE = "elevenlabs_voice_id"
     private const val KEY_OPENAI = "openai_api_key"
     private const val KEY_STT_MODE = "stt_mode"
     private const val KEY_TTS_MODE = "tts_mode"
+    private const val KEY_LLM_MODE = "llm_mode"
 
     fun load(context: Context): VoiceSettings {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val sttName = prefs.getString(KEY_STT_MODE, SttEngineMode.AUTO.name) ?: SttEngineMode.AUTO.name
         val ttsName = prefs.getString(KEY_TTS_MODE, TtsEngineMode.AUTO.name) ?: TtsEngineMode.AUTO.name
+        val llmName = prefs.getString(KEY_LLM_MODE, LlmProviderMode.AUTO.name) ?: LlmProviderMode.AUTO.name
 
         return VoiceSettings(
             groqApiKey = prefs.getString(KEY_GROQ, "") ?: "",
+            geminiApiKey = prefs.getString(KEY_GEMINI, "") ?: "",
             elevenLabsApiKey = prefs.getString(KEY_ELEVEN, "") ?: "",
             elevenLabsVoiceId = prefs.getString(KEY_ELEVEN_VOICE, "EXAVITQu4vr4xnSDxMaL")
                 ?: "EXAVITQu4vr4xnSDxMaL",
             openAiApiKey = prefs.getString(KEY_OPENAI, "") ?: "",
             sttMode = runCatching { SttEngineMode.valueOf(sttName) }.getOrDefault(SttEngineMode.AUTO),
-            ttsMode = runCatching { TtsEngineMode.valueOf(ttsName) }.getOrDefault(TtsEngineMode.AUTO)
+            ttsMode = runCatching { TtsEngineMode.valueOf(ttsName) }.getOrDefault(TtsEngineMode.AUTO),
+            llmMode = runCatching { LlmProviderMode.valueOf(llmName) }.getOrDefault(LlmProviderMode.AUTO)
         )
     }
 
     fun save(context: Context, settings: VoiceSettings) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
             .putString(KEY_GROQ, settings.groqApiKey.trim())
+            .putString(KEY_GEMINI, settings.geminiApiKey.trim())
             .putString(KEY_ELEVEN, settings.elevenLabsApiKey.trim())
             .putString(KEY_ELEVEN_VOICE, settings.elevenLabsVoiceId.trim().ifBlank { "EXAVITQu4vr4xnSDxMaL" })
             .putString(KEY_OPENAI, settings.openAiApiKey.trim())
             .putString(KEY_STT_MODE, settings.sttMode.name)
             .putString(KEY_TTS_MODE, settings.ttsMode.name)
+            .putString(KEY_LLM_MODE, settings.llmMode.name)
             .apply()
     }
 }

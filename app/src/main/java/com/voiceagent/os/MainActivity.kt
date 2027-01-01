@@ -20,6 +20,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.lifecycleScope
+import com.voiceagent.os.core.agent.AgentOrchestrator
+import com.voiceagent.os.core.agent.PendingConfirmation
 import com.voiceagent.os.core.permissions.PermissionManager
 import com.voiceagent.os.core.tools.ToolRegistry
 import com.voiceagent.os.core.voice.AgentLogEntry
@@ -33,11 +35,14 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
 
     private lateinit var voiceManager: VoiceManager
+    private lateinit var orchestrator: AgentOrchestrator
+    private var pendingConfirmationState = mutableStateOf<PendingConfirmation?>(null)
+
     private val logs = mutableStateListOf(
         AgentLogEntry(
             id = 1L,
             speaker = "Agent",
-            text = "नमस्ते! Phase 2 (Live सुनना और बोलना) तैयार है। माइक दबाकर बोलें — जैसे 'टॉर्च चालू करो', 'बैटरी बताओ', या 'वॉल्यूम बढ़ाओ'।"
+            text = "नमस्ते! Phase 3 (Pro AI Brain + Voice + 15 टूल्स) तैयार है। माइक दबाकर कुछ भी बोलें — जैसे 'YouTube खोलो', '5 मिनट का टाइमर लगाओ', या 'बैटरी बताओ'।"
         )
     )
 
@@ -55,6 +60,17 @@ class MainActivity : ComponentActivity() {
             }
         )
 
+        orchestrator = AgentOrchestrator(
+            context = this,
+            onLog = { speaker, text -> appendLog(speaker, text) },
+            onSpeak = { text -> voiceManager.speak(text) },
+            onThinking = { voiceManager.setThinking() },
+            onIdle = { voiceManager.setIdle() },
+            onNeedConfirmation = { confirmation ->
+                pendingConfirmationState.value = confirmation
+            }
+        )
+
         setContent {
             VoiceAgentTheme {
                 val agentState by voiceManager.agentState.collectAsState()
@@ -63,7 +79,9 @@ class MainActivity : ComponentActivity() {
                 val isMuted by voiceManager.isMuted.collectAsState()
                 val language by voiceManager.language.collectAsState()
                 val voiceSettings by voiceManager.settings.collectAsState()
-                val activeEngineLabel = "${voiceManager.activeSttLabel()} • ${voiceManager.activeTtsLabel()}"
+                val pendingConfirmation by pendingConfirmationState
+                val activeEngineLabel =
+                    "${voiceManager.activeBrainLabel()} • ${voiceManager.activeSttLabel()} • ${voiceManager.activeTtsLabel()}"
 
                 var permissionSnapshot by remember {
                     mutableStateOf(PermissionManager.getSnapshot(this))
@@ -107,6 +125,7 @@ class MainActivity : ComponentActivity() {
                     language = language,
                     activeEngineLabel = activeEngineLabel,
                     voiceSettings = voiceSettings,
+                    pendingConfirmation = pendingConfirmation,
                     logs = logs,
                     permissionSnapshot = permissionSnapshot,
                     onOrbClick = {
@@ -141,13 +160,20 @@ class MainActivity : ComponentActivity() {
                     onSendCommand = { text ->
                         handleUserCommand(text)
                     },
+                    onConfirmAction = { approved ->
+                        pendingConfirmationState.value = null
+                        lifecycleScope.launch {
+                            orchestrator.confirmPendingAction(approved, voiceManager.settings.value)
+                        }
+                    },
                     onSaveVoiceSettings = { newSettings ->
                         voiceManager.updateSettings(newSettings)
-                        val summary = "${voiceManager.activeSttLabel()} • ${voiceManager.activeTtsLabel()}"
-                        appendLog("System", "Pro Voice सेटिंग्स सेव हुईं: $summary")
+                        val summary =
+                            "${voiceManager.activeBrainLabel()} • ${voiceManager.activeSttLabel()} • ${voiceManager.activeTtsLabel()}"
+                        appendLog("System", "Pro AI & Voice सेटिंग्स सेव हुईं: $summary")
                     },
                     onTestProVoice = {
-                        voiceManager.speak("नमस्ते भाई! VoiceAgent OS का प्रोफ़ेशनल वॉइस इंजन अब पूरी तरह तैयार है।")
+                        voiceManager.speak("नमस्ते भाई! VoiceAgent OS का प्रोफ़ेशनल एआई और वॉइस इंजन अब पूरी तरह तैयार है।")
                     },
                     onRequestPermissions = { permissions ->
                         permissionLauncher.launch(permissions.toTypedArray())
@@ -178,38 +204,8 @@ class MainActivity : ComponentActivity() {
 
     private fun handleUserCommand(text: String) {
         appendLog("You", text)
-        val lower = text.lowercase()
-
-        when {
-            (lower.contains("torch") || lower.contains("flash") || lower.contains("टॉर्च") || lower.contains("लाइट")) &&
-                (lower.contains("off") || lower.contains("बंद")) ->
-                executeToolAndSpeak("toggle_torch", mapOf("enable" to false))
-
-            lower.contains("torch") || lower.contains("flash") || lower.contains("टॉर्च") || lower.contains("लाइट") ->
-                executeToolAndSpeak("toggle_torch", mapOf("enable" to true))
-
-            lower.contains("battery") || lower.contains("बैटरी") ->
-                executeToolAndSpeak("get_battery_info", emptyMap())
-
-            (lower.contains("volume") || lower.contains("वॉल्यूम") || lower.contains("आवाज")) &&
-                (lower.contains("down") || lower.contains("कम") || lower.contains("धीमी")) ->
-                executeToolAndSpeak("adjust_volume", mapOf("direction" to "down"))
-
-            lower.contains("volume") || lower.contains("वॉल्यूम") || lower.contains("आवाज") ->
-                executeToolAndSpeak("adjust_volume", mapOf("direction" to "up"))
-
-            lower.contains("device") || lower.contains("phone") || lower.contains("डिवाइस") || lower.contains("फ़ोन") ->
-                executeToolAndSpeak("get_device_info", emptyMap())
-
-            lower.contains("perm") || lower.contains("अनुमति") ->
-                executeToolAndSpeak("check_permissions_status", emptyMap())
-
-            else -> {
-                val reply = "मैंने सुना: \"$text\"। Phase 3 में AI Brain जुड़ते ही मैं ऐसे हर नए काम को अपने-आप समझकर कर पाऊँगा।"
-                appendLog("Agent", reply)
-                voiceManager.setIdle()
-                voiceManager.speak(reply)
-            }
+        lifecycleScope.launch {
+            orchestrator.processUserMessage(text, voiceManager.settings.value)
         }
     }
 

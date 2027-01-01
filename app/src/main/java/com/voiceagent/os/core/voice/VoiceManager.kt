@@ -47,6 +47,7 @@ class VoiceManager(
 
     private val proRecorder = ProAudioRecorder(context.applicationContext)
     private var amplitudeJob: Job? = null
+    private var ttsJob: Job? = null
     private var isProRecording = false
 
     private val _agentState = MutableStateFlow(AgentState.IDLE)
@@ -101,11 +102,24 @@ class VoiceManager(
         _settings.value = VoiceSettingsStore.load(context.applicationContext)
     }
 
+    fun activeBrainLabel(): String {
+        val s = _settings.value
+        return when {
+            s.llmMode == LlmProviderMode.GEMINI && s.geminiApiKey.isNotBlank() -> "Gemini 2.5"
+            s.llmMode == LlmProviderMode.GROQ && s.groqApiKey.isNotBlank() -> "Groq Llama 3.3"
+            s.llmMode == LlmProviderMode.OPENAI && s.openAiApiKey.isNotBlank() -> "GPT-4o Mini"
+            s.llmMode == LlmProviderMode.AUTO && s.geminiApiKey.isNotBlank() -> "Gemini 2.5"
+            s.llmMode == LlmProviderMode.AUTO && s.groqApiKey.isNotBlank() -> "Groq Llama 3.3"
+            s.llmMode == LlmProviderMode.AUTO && s.openAiApiKey.isNotBlank() -> "GPT-4o Mini"
+            else -> "Local Brain"
+        }
+    }
+
     fun activeSttLabel(): String {
         val s = _settings.value
         return when {
             s.sttMode == SttEngineMode.NATIVE -> "Native STT"
-            s.groqApiKey.isNotBlank() -> "Groq Whisper v3 Turbo"
+            s.groqApiKey.isNotBlank() -> "Groq Whisper v3"
             else -> "Native STT"
         }
     }
@@ -273,7 +287,8 @@ class VoiceManager(
             s.openAiApiKey.isNotBlank()
 
         if (useEleven) {
-            scope.launch {
+            ttsJob?.cancel()
+            ttsJob = scope.launch {
                 _agentState.value = AgentState.SPEAKING
                 val res = ProVoiceClients.synthesizeWithElevenLabs(
                     context = context.applicationContext,
@@ -292,7 +307,8 @@ class VoiceManager(
         }
 
         if (useOpenAi) {
-            scope.launch {
+            ttsJob?.cancel()
+            ttsJob = scope.launch {
                 _agentState.value = AgentState.SPEAKING
                 val res = ProVoiceClients.synthesizeWithOpenAi(
                     context = context.applicationContext,
@@ -355,6 +371,8 @@ class VoiceManager(
     }
 
     fun stopSpeaking() {
+        ttsJob?.cancel()
+        ttsJob = null
         mainHandler.post {
             tts?.stop()
             runCatching {
