@@ -39,7 +39,7 @@ class AgentOrchestrator(
         }
 
         onThinking()
-        runBrainLoop(settings, maxSteps = 4)
+        runBrainLoop(settings, maxSteps = 8)
     }
 
     suspend fun confirmPendingAction(approved: Boolean, settings: VoiceSettings) {
@@ -58,30 +58,61 @@ class AgentOrchestrator(
 
         onThinking()
         val tool = ToolRegistry.getTool(pending.toolName)
-        val result = tool?.execute(context, pending.args)
+        val result = if (tool != null) {
+            QuantumBrainEngine.executeResilient(
+                label = "confirm:${tool.name}",
+                timeoutMs = toolTimeoutMs(tool.name),
+                maxRetries = 0,
+                onTimeoutFallback = { com.voiceagent.os.core.tools.ToolResult(false, "'${tool.name}' टाइमआउट हो गया, ऐप सुरक्षित है।") },
+                onErrorFallback = { com.voiceagent.os.core.tools.ToolResult(false, "त्रुटि: ${it.localizedMessage}") }
+            ) {
+                tool.execute(context, pending.args)
+            }
+        } else null
         val resultText = result?.message ?: "टूल नहीं मिला।"
         ActivityLogStore.record(context, ActivityCategory.TOOL, pending.toolName, resultText, result?.success == true)
         onLog("Tool • ${pending.toolName}", resultText)
         history.add(ChatTurn(role = "tool", content = resultText, toolName = pending.toolName))
 
         if (AiBrainClient.hasAnyBrainKey(settings)) {
-            runBrainLoop(settings, maxSteps = 2)
+            runBrainLoop(settings, maxSteps = 4)
         } else {
             onIdle()
             onSpeak(resultText)
         }
     }
 
+    private fun toolTimeoutMs(toolName: String): Long = when (toolName) {
+        "build_app_with_subagents", "deep_research", "termux_run_command", "run_phone_workflow" -> 180_000L
+        else -> 25_000L
+    }
+
     private suspend fun runBrainLoop(settings: VoiceSettings, maxSteps: Int) {
+        val seenCalls = mutableMapOf<String, Int>()
+        val latestUserText = history.lastOrNull { it.role == "user" }?.content.orEmpty()
+
         repeat(maxSteps) {
-            val decisionResult = AiBrainClient.think(context, history, settings)
+            val decisionResult = AiBrainClient.thinkWithFailover(
+                context = context,
+                history = history,
+                settings = settings,
+                onFailover = { from, to, reason ->
+                    onLog("Q-Brain", "Auto-Failover: ${from.name} → ${to.name} ($reason)")
+                }
+            )
             if (decisionResult.isFailure) {
                 val err = decisionResult.exceptionOrNull()?.localizedMessage ?: "AI Brain error"
-                val cleanErr = "AI Brain त्रुटि: $err"
                 ActivityLogStore.record(context, ActivityCategory.SYSTEM, "Brain Error", err, false)
-                onLog("System", cleanErr)
+                // Layer 3 Self-Healing: attempt deterministic offline local tool before giving up
+                val localHandled = tryLocalFallbackSilent(latestUserText)
+                if (localHandled) {
+                    QuantumBrainEngine.recordHealed("Offline fallback handled command")
+                    return
+                }
+                val cleanErr = "सभी AI प्रोवाइडर अभी अनुपलब्ध हैं ($err)। मैंने ऑफलाइन मोड तैयार रखा है।"
+                onLog("Q-Brain", cleanErr)
                 onIdle()
-                onSpeak("AI कनेक्शन में समस्या आई है, कृपया स्क्रीन पर त्रुटि देखें।")
+                onSpeak("इंटरनेट या AI कनेक्शन में दिक्कत आई है, कृपया दोबारा प्रयास करें।")
                 return
             }
 
@@ -94,6 +125,19 @@ class AgentOrchestrator(
                     return
                 }
                 is BrainDecision.CallTool -> {
+                    val callSig = "${decision.toolName}:${decision.args.toSortedMap()}"
+                    val repeatCount = (seenCalls[callSig] ?: 0) + 1
+                    seenCalls[callSig] = repeatCount
+                    if (repeatCount > 2) {
+                        QuantumBrainEngine.recordLoopBroken(decision.toolName)
+                        val loopMsg = "'${decision.toolName}' बार-बार दोहराया जा रहा था, इसलिए लूप सुरक्षित रूप से रोक दिया गया।"
+                        ActivityLogStore.record(context, ActivityCategory.SYSTEM, "Loop Broken", loopMsg, true)
+                        onLog("Q-Brain", loopMsg)
+                        onIdle()
+                        onSpeak("एक ही कमांड बार-बार चल रहा था, इसलिए मैंने उसे रोक दिया।")
+                        return
+                    }
+
                     val tool = ToolRegistry.getTool(decision.toolName)
                     if (tool == null) {
                         history.add(
@@ -112,7 +156,24 @@ class AgentOrchestrator(
                         onNeedConfirmation(confirmation)
                         return
                     } else {
-                        val result = tool.execute(context, decision.args)
+                        val timeoutMs = toolTimeoutMs(tool.name)
+                        val result = QuantumBrainEngine.executeResilient(
+                            label = tool.name,
+                            timeoutMs = timeoutMs,
+                            maxRetries = if (timeoutMs >= 180_000L) 0 else 1,
+                            baseBackoffMs = 300L,
+                            onTimeoutFallback = {
+                                com.voiceagent.os.core.tools.ToolResult(
+                                    false,
+                                    "'${tool.name}' ${timeoutMs / 1000}s में पूरा नहीं हुआ; हैंग रोकने के लिए सुरक्षित रूप से रोका गया।"
+                                )
+                            },
+                            onErrorFallback = { t ->
+                                com.voiceagent.os.core.tools.ToolResult(false, "त्रुटि रोकी गई: ${t.localizedMessage}")
+                            }
+                        ) {
+                            tool.execute(context, decision.args)
+                        }
                         val cat = if (tool.name == "build_app_with_subagents" || tool.name == "build_mini_app") {
                             ActivityCategory.CODE
                         } else {
@@ -131,10 +192,56 @@ class AgentOrchestrator(
                 }
             }
         }
+        val maxStepMsg = "अधिकतम स्टेप्स ($maxSteps) पूरे हो गए; टास्क सुरक्षित रूप से विराम पर है।"
+        onLog("Q-Brain", maxStepMsg)
         onIdle()
+        onSpeak("कार्य के चरण पूरे हुए, परिणाम स्क्रीन पर हैं।")
+    }
+
+    private suspend fun tryLocalFallbackSilent(text: String): Boolean {
+        val before = history.size
+        val matched = matchLocalTool(text) ?: return false
+        val tool = ToolRegistry.getTool(matched.first) ?: return false
+        val res = QuantumBrainEngine.executeResilient(
+            label = "offline:${tool.name}",
+            timeoutMs = 20_000L,
+            maxRetries = 0,
+            onTimeoutFallback = { com.voiceagent.os.core.tools.ToolResult(false, "ऑफलाइन टूल टाइमआउट") },
+            onErrorFallback = { com.voiceagent.os.core.tools.ToolResult(false, "ऑफलाइन त्रुटि: ${it.localizedMessage}") }
+        ) {
+            tool.execute(context, matched.second)
+        }
+        onLog("AURA Offline", res.message)
+        onIdle()
+        onSpeak(res.message)
+        return before >= 0
     }
 
     private suspend fun runLocalFallback(text: String) {
+        val matched = matchLocalTool(text)
+        if (matched != null) {
+            val tool = ToolRegistry.getTool(matched.first)
+            if (tool != null) {
+                val res = QuantumBrainEngine.executeResilient(
+                    label = "local:${tool.name}",
+                    timeoutMs = 20_000L,
+                    maxRetries = 0,
+                    onTimeoutFallback = { com.voiceagent.os.core.tools.ToolResult(false, "टूल टाइमआउट") },
+                    onErrorFallback = { com.voiceagent.os.core.tools.ToolResult(false, "त्रुटि: ${it.localizedMessage}") }
+                ) { tool.execute(context, matched.second) }
+                onLog("AURA AI", res.message)
+                onIdle()
+                onSpeak(res.message)
+                return
+            }
+        }
+        val reply = "कृपया Pro AI सेटिंग्स में DeepSeek या कोई AI Brain API Key सेव करें।"
+        onLog("AURA AI", reply)
+        onIdle()
+        onSpeak(reply)
+    }
+
+    private fun matchLocalTool(text: String): Pair<String, Map<String, Any?>>? {
         val lower = text.lowercase()
         val (toolName, params) = when {
             (lower.contains("calculator") || lower.contains("कैलकुलेटर")) &&
@@ -240,24 +347,19 @@ class AgentOrchestrator(
             lower.contains("perm") || lower.contains("अनुमति") ->
                 "check_permissions_status" to emptyMap()
 
+            lower.contains("quantum") || lower.contains("coherence") || lower.contains("क्वांटम") ->
+                "get_quantum_brain_status" to emptyMap()
+
+            lower.contains("self heal") || lower.contains("self-heal") || lower.contains("हील") || lower.contains("repair") ->
+                "run_brain_self_heal" to emptyMap()
+
+            lower.contains("active task") || lower.contains("टास्क") ->
+                "list_active_tasks" to emptyMap()
+
             else -> null to emptyMap()
         }
 
-        if (toolName != null) {
-            val tool = ToolRegistry.getTool(toolName)
-            if (tool != null) {
-                val res = tool.execute(context, params)
-                onLog("AURA AI", res.message)
-                onIdle()
-                onSpeak(res.message)
-                return
-            }
-        }
-
-        val reply = "कृपया Pro AI सेटिंग्स में DeepSeek या कोई AI Brain API Key सेव करें।"
-        onLog("AURA AI", reply)
-        onIdle()
-        onSpeak(reply)
+        return toolName?.let { it to params }
     }
 
     companion object {

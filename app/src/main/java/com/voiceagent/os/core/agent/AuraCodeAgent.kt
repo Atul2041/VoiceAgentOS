@@ -108,8 +108,38 @@ object AuraCodeAgent {
                 "Finalize, save metadata title, bundle, and open the live app preview. Call ONLY after check_project passes.",
                 JSONObject()
                     .put("title", prop("string", "Human-readable app title"))
-                    .put("summary", prop("string", "Brief Hindi/English summary of what you built or changed")),
+                    .put("summary", prop("string", "Brief Hindi/English summary of what you built or changed"))
+                    .put("lesson", prop("string", "Optional concise technical lesson learned to remember for future runs")),
                 listOf("title", "summary")
+            )
+        )
+        put(
+            toolDef(
+                "save_lesson",
+                "Save a permanent coding lesson into AURA Self-Brain so future runs avoid repeating mistakes.",
+                JSONObject()
+                    .put("topic", prop("string", "Short topic"))
+                    .put("lesson", prop("string", "Rule or fix learned"))
+                    .put("language", prop("string", "web, python, kotlin, java, or all")),
+                listOf("topic", "lesson")
+            )
+        )
+        put(
+            toolDef(
+                "create_skill",
+                "Author or upgrade a reusable versioned coding skill in AURA Self-Brain.",
+                JSONObject()
+                    .put("name", prop("string", "Skill name"))
+                    .put("language", prop("string", "web, python, kotlin, java, or all"))
+                    .put("instructions", prop("string", "Reusable coding rules/patterns")),
+                listOf("name", "language", "instructions")
+            )
+        )
+        put(
+            toolDef(
+                "export_to_termux",
+                "Export all project files into Downloads/AURAProjects/<slug>/ with run_in_termux.sh for running in Termux.",
+                JSONObject()
             )
         )
     }
@@ -179,6 +209,7 @@ object AuraCodeAgent {
         appSlug: String,
         appTitle: String,
         settings: VoiceSettings,
+        projectType: String = "web",
         onProgress: (String) -> Unit = {},
         onAppReady: (GeneratedApp) -> Unit = {}
     ): Result<String> = withContext(Dispatchers.IO) {
@@ -187,30 +218,40 @@ object AuraCodeAgent {
         }
         _isRunning.value = true
         try {
+            val cleanType = projectType.trim().lowercase().ifBlank { "web" }
             val slug = AppStudioManager.sanitizeSlug(appSlug)
             val resolved = resolveProvider(settings)
                 ?: return@withContext Result.failure(
                     IllegalStateException("Settings में Claude API Key, OpenRouter (FREE), DeepSeek V3, Gemini, Groq, या Ollama URL जोड़ें।")
                 )
             val (provider, engineLabel) = resolved
-            emit("ENGINE", "Engine: $engineLabel • Project: $slug", onProgress)
+            emit("ENGINE", "Engine: $engineLabel • Stack: ${cleanType.uppercase()} • Project: $slug", onProgress)
             emit("TASK", prompt, onProgress)
 
             val existingFiles = AppStudioManager.listProjectFiles(context, slug)
+            val learningBlock = AuraSelfBrain.buildLearningContext(context, prompt, cleanType)
+            val stackGuide = when (cleanType) {
+                "python" -> "Build a complete Python 3 project with `main.py`, optional `requirements.txt`, and `README.md` with Termux command (`python3 main.py`). Prefer stdlib when possible."
+                "java" -> "Build a complete Java 17 project with `Main.java` (and any helper `.java` files) plus `README.md` with Termux command (`javac *.java && java Main`)."
+                "kotlin" -> "Build a complete Kotlin project with `Main.kt` (and helper `.kt` files) plus `README.md` with Termux command (`kotlinc Main.kt -include-runtime -d app.jar && java -jar app.jar`)."
+                "kotlin_android" -> "Build a complete Android Kotlin Jetpack Compose Gradle project: `settings.gradle.kts`, `build.gradle.kts`, `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`, `app/src/main/java/com/example/app/MainActivity.kt`, `app/src/main/res/values/strings.xml`, and `README.md`."
+                else -> "Build a sleek dark mobile-first offline HTML5+CSS3+JS app (`index.html`, optional `style.css` + `app.js`). NO external CDNs, NO Google Fonts links, NO remote images."
+            }
+
             val systemPrompt = """
-                You are AURA Code, an autonomous Claude Code-style software engineer running inside Android.
-                You build and iteratively edit complete, polished, offline-first mobile web apps inside the workspace `$slug`.
+                You are AURA Code, an autonomous Maya/Claude Code-style software engineer running inside Android.
+                You build and iteratively edit complete projects in workspace `$slug` (Stack: ${cleanType.uppercase()}).
                 
-                WORKFLOW (strictly follow):
-                1. If modifying an existing project, call `list_files` and `read_file` first so you inspect real code before editing.
-                2. Build clean, sleek dark mobile-first UI (viewport meta, `#0b1120` bg, `#131c31` cards, `#38bdf8` accent, `#f1f5f9` text, touch-friendly buttons).
-                3. Keep everything 100% OFFLINE — NO external CDNs, NO Google Fonts links, NO remote images.
-                4. You may write single-file `index.html` OR clean multi-file `index.html` + `style.css` + `app.js` (the bundler automatically inlines local CSS/JS).
-                5. TOKEN SAVING RULE: Keep thoughts concise; for small changes, ALWAYS prefer `edit_file` over rewriting entire files!
-                6. ALWAYS call `check_project` after writing/editing. If it reports any issue, fix it immediately and check again.
-                7. Once `check_project` passes cleanly, call `finish_project` with a crisp title and Hindi summary.
+                STACK RULES:
+                - $stackGuide
                 
-                Never stop early without writing `index.html`, verifying with `check_project`, and calling `finish_project`.
+                WORKFLOW:
+                1. If modifying an existing project, call `list_files` and `read_file` first.
+                2. For small changes, ALWAYS prefer `edit_file` over rewriting full files (saves tokens & cost).
+                3. ALWAYS call `check_project` after writing/editing; fix any reported syntax or missing-file issue immediately.
+                4. When `check_project` passes, call `finish_project` with a concise title, Hindi summary, and a technical `lesson` learned so AURA's Self-Brain improves for next time!
+                5. You can also call `create_skill` when you invent a great reusable architecture pattern.
+                $learningBlock
             """.trimIndent()
 
             // Dedicated Anthropic Claude Messages API loop with ephemeral Prompt Caching (~90% input savings!)
@@ -219,6 +260,7 @@ object AuraCodeAgent {
                     context = context,
                     slug = slug,
                     appTitle = appTitle,
+                    projectType = cleanType,
                     prompt = prompt,
                     existingFiles = existingFiles,
                     systemPrompt = systemPrompt,
@@ -228,8 +270,8 @@ object AuraCodeAgent {
                 )
             }
 
-            // Fallback straight to SubAgent pipeline for Gemini (Gemini uses native REST schema, not OpenAI tools)
-            if (provider == LlmProviderMode.GEMINI) {
+            // Fallback straight to SubAgent pipeline for Gemini (web apps)
+            if (provider == LlmProviderMode.GEMINI && cleanType == "web") {
                 emit("PLAN", "Gemini pipeline से प्रोजेक्ट बना रहा हूँ...", onProgress)
                 val res = SubAgentCodingOrchestrator.buildAppWithSubAgents(
                     context = context,
@@ -240,6 +282,7 @@ object AuraCodeAgent {
                     onProgress = { emit("PLAN", it, onProgress) }
                 )
                 return@withContext res.onSuccess {
+                    AuraSelfBrain.recordBuildSuccess(context, isFix = prompt.contains("fix", true))
                     val app = AppStudioManager.openApp(context, slug)
                     if (app != null) onAppReady(app)
                     emit("DONE", it, onProgress)
@@ -312,20 +355,26 @@ object AuraCodeAgent {
                 if (finishedSummary != null) break
             }
 
-            // Ensure bundled index.html is saved & ready for fast WebView rendering
-            val rawIndex = AppStudioManager.readProjectFile(context, slug, "index.html")
-            if (rawIndex.isNullOrBlank()) {
-                val msg = "AURA Code index.html नहीं बना पाया। कृपया दोबारा प्रयास करें या DeepSeek/OpenRouter Free Key जाँचें।"
+            // Ensure at least one source file exists (index.html for web, any source file for Python/Java/Kotlin)
+            val allFiles = AppStudioManager.listProjectFiles(context, slug)
+            val validReady = if (cleanType == "web") {
+                !AppStudioManager.readProjectFile(context, slug, "index.html").isNullOrBlank()
+            } else {
+                allFiles.isNotEmpty()
+            }
+            if (!validReady) {
+                val msg = "AURA Code प्रोजेक्ट फ़ाइलें नहीं बना पाया। कृपया दोबारा प्रयास करें।"
                 emit("ERROR", msg, onProgress)
                 return@withContext Result.failure(IllegalStateException(msg))
             }
-            AppStudioManager.updateMetaTitle(context, slug, lastTitle.ifBlank { appTitle })
+            AppStudioManager.updateMetaTitle(context, slug, lastTitle.ifBlank { appTitle }, cleanType)
             AppStudioManager.refresh(context)
+            AuraSelfBrain.recordBuildSuccess(context, isFix = prompt.contains("fix", true))
             clearRuntimeError()
             val savedApp = AppStudioManager.openApp(context, slug)
             if (savedApp != null) onAppReady(savedApp)
 
-            val finalMsg = finishedSummary ?: "'$lastTitle' AURA Code से तैयार और सेव हो गया है!"
+            val finalMsg = finishedSummary ?: "'$lastTitle' (${cleanType.uppercase()}) तैयार और सेव हो गया है!"
             emit("DONE", finalMsg, onProgress)
             ActivityLogStore.record(context, ActivityCategory.CODE, "AURA Code: $lastTitle", finalMsg)
             Result.success(finalMsg)
@@ -385,11 +434,55 @@ object AuraCodeAgent {
                 emit("CHECK", report.lines().firstOrNull() ?: report, onProgress)
                 report
             }
+            "save_lesson" -> {
+                val topic = args.optString("topic", "Coding").trim()
+                val lesson = args.optString("lesson").trim()
+                val lang = args.optString("language", "all").trim()
+                if (lesson.isBlank()) return "ERROR: empty lesson"
+                AuraSelfBrain.addLesson(context, topic, lesson, lang)
+                emit("BRAIN", "Learned: $topic ($lang)", onProgress)
+                "OK: Saved lesson to AURA Self-Brain (Lv.${AuraSelfBrain.stats.value.level})."
+            }
+            "create_skill" -> {
+                val skillName = args.optString("name").trim()
+                val lang = args.optString("language", "all").trim()
+                val inst = args.optString("instructions").trim()
+                if (skillName.isBlank() || inst.isBlank()) return "ERROR: name/instructions required"
+                val sk = AuraSelfBrain.saveOrUpgradeSkill(context, skillName, lang, inst)
+                emit("BRAIN", "Skill authored: ${sk.name} v${sk.version}", onProgress)
+                "OK: Saved skill '${sk.name}' v${sk.version}."
+            }
+            "export_to_termux" -> {
+                val files = AppStudioManager.listProjectFiles(context, slug)
+                val guessedType = when {
+                    files.any { it.endsWith(".py") } -> "python"
+                    files.any { it.endsWith("AndroidManifest.xml") } -> "kotlin_android"
+                    files.any { it.endsWith(".kt") } -> "kotlin"
+                    files.any { it.endsWith(".java") } -> "java"
+                    else -> "web"
+                }
+                val res = com.voiceagent.os.core.termux.TermuxBridge.exportProjectToDownloads(context, slug, guessedType)
+                val msg = res.getOrElse { "ERROR: ${it.localizedMessage}" }
+                emit("TERMUX", msg.take(120), onProgress)
+                msg
+            }
             "finish_project" -> {
                 val title = args.optString("title").trim().ifBlank { slug }
                 val summary = args.optString("summary").trim().ifBlank { "'$title' तैयार है!" }
+                val lesson = args.optString("lesson").trim()
+                if (lesson.isNotBlank()) {
+                    val files = AppStudioManager.listProjectFiles(context, slug)
+                    val lang = when {
+                        files.any { it.endsWith(".py") } -> "python"
+                        files.any { it.endsWith(".kt") } -> "kotlin"
+                        files.any { it.endsWith(".java") } -> "java"
+                        else -> "web"
+                    }
+                    AuraSelfBrain.addLesson(context, title, lesson, lang)
+                    emit("BRAIN", "Auto-learned lesson for '$title'", onProgress)
+                }
                 onFinish(title, summary)
-                "OK: Project marked finished and preview triggered."
+                "OK: Project marked finished."
             }
             else -> "ERROR: Unknown tool '$name'."
         }
@@ -398,44 +491,47 @@ object AuraCodeAgent {
     private fun validateProject(context: Context, slug: String): String {
         val issues = mutableListOf<String>()
         val files = AppStudioManager.listProjectFiles(context, slug)
-        val html = AppStudioManager.readProjectFile(context, slug, "index.html")
-        if (html.isNullOrBlank()) {
-            return "FAIL: index.html is missing or empty."
-        }
-        val lower = html.lowercase()
-        if (!lower.contains("<html") || !lower.contains("</html>")) issues.add("Missing <html>/</html> tags")
-        if (!lower.contains("<body") || !lower.contains("</body>")) issues.add("Missing <body>/</body> tags")
-        if (lower.contains("<script") && !lower.contains("</script>")) issues.add("Unclosed <script> tag")
-        if (lower.contains("<style") && !lower.contains("</style>")) issues.add("Unclosed <style> tag")
+        if (files.isEmpty()) return "FAIL: Workspace is empty."
 
-        // Check local href/src references exist
-        val refRegex = Regex("""(?:src|href)=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
-        refRegex.findAll(html).forEach { m ->
-            val ref = m.groupValues[1]
-            if (!ref.startsWith("http", true) && !ref.startsWith("data:", true) && !ref.startsWith("#")) {
-                if (!files.contains(ref.trimStart('/', '.'))) {
-                    issues.add("Referenced local file '$ref' not found")
+        // HTML / Web validation
+        val html = AppStudioManager.readProjectFile(context, slug, "index.html")
+        if (html != null) {
+            val lower = html.lowercase()
+            if (!lower.contains("<html") || !lower.contains("</html>")) issues.add("index.html missing <html>/</html> tags")
+            if (!lower.contains("<body") || !lower.contains("</body>")) issues.add("index.html missing <body>/</body> tags")
+            if (lower.contains("<script") && !lower.contains("</script>")) issues.add("index.html unclosed <script> tag")
+            if (lower.contains("<style") && !lower.contains("</style>")) issues.add("index.html unclosed <style> tag")
+            val refRegex = Regex("""(?:src|href)=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+            refRegex.findAll(html).forEach { m ->
+                val ref = m.groupValues[1]
+                if (!ref.startsWith("http", true) && !ref.startsWith("data:", true) && !ref.startsWith("#")) {
+                    if (!files.contains(ref.trimStart('/', '.'))) issues.add("Referenced local file '$ref' not found")
                 }
+            }
+            val inlineScriptRegex = Regex("""<script(?![^>]*src=)[^>]*>([\s\S]*?)</script>""", RegexOption.IGNORE_CASE)
+            inlineScriptRegex.findAll(html).forEachIndexed { idx, m ->
+                val js = m.groupValues[1]
+                if (js.count { it == '{' } != js.count { it == '}' }) issues.add("Inline script #$idx has unbalanced braces")
             }
         }
 
-        // Check brace balance in all JS files and inline <script>
-        files.filter { it.endsWith(".js", true) }.forEach { jsPath ->
-            val js = AppStudioManager.readProjectFile(context, slug, jsPath).orEmpty()
-            val openB = js.count { it == '{' }
-            val closeB = js.count { it == '}' }
-            if (openB != closeB) issues.add("$jsPath has unbalanced braces ({:$openB vs }:$closeB)")
-            val openP = js.count { it == '(' }
-            val closeP = js.count { it == ')' }
-            if (openP != closeP) issues.add("$jsPath has unbalanced parens (:$openP vs ):$closeP)")
+        // JS / Kotlin / Java brace & paren checks
+        files.filter { it.endsWith(".js", true) || it.endsWith(".kt", true) || it.endsWith(".java", true) }.forEach { path ->
+            val src = AppStudioManager.readProjectFile(context, slug, path).orEmpty()
+            val ob = src.count { it == '{' }; val cb = src.count { it == '}' }
+            if (ob != cb) issues.add("$path unbalanced braces ({:$ob vs }:$cb)")
+            val op = src.count { it == '(' }; val cp = src.count { it == ')' }
+            if (op != cp) issues.add("$path unbalanced parens (:$op vs ):$cp)")
         }
 
-        val inlineScriptRegex = Regex("""<script(?![^>]*src=)[^>]*>([\s\S]*?)</script>""", RegexOption.IGNORE_CASE)
-        inlineScriptRegex.findAll(html).forEachIndexed { idx, m ->
-            val js = m.groupValues[1]
-            val openB = js.count { it == '{' }
-            val closeB = js.count { it == '}' }
-            if (openB != closeB) issues.add("Inline script #$idx has unbalanced braces ({:$openB vs }:$closeB)")
+        // Python bracket & triple-quote checks
+        files.filter { it.endsWith(".py", true) }.forEach { path ->
+            val py = AppStudioManager.readProjectFile(context, slug, path).orEmpty()
+            if (py.count { it == '(' } != py.count { it == ')' }) issues.add("$path unbalanced parentheses")
+            if (py.count { it == '[' } != py.count { it == ']' }) issues.add("$path unbalanced brackets")
+            if (py.count { it == '{' } != py.count { it == '}' }) issues.add("$path unbalanced braces")
+            val tripleDouble = py.windowed(3).count { it == "\"\"\"" }
+            if (tripleDouble % 2 != 0) issues.add("$path unclosed triple-double-quote string")
         }
 
         return if (issues.isEmpty()) {
@@ -518,6 +614,7 @@ object AuraCodeAgent {
         context: Context,
         slug: String,
         appTitle: String,
+        projectType: String = "web",
         prompt: String,
         existingFiles: List<String>,
         systemPrompt: String,
@@ -632,13 +729,13 @@ object AuraCodeAgent {
             if (!hasToolUse) {
                 val txt = textBuf.toString().trim()
                 if (txt.isNotBlank()) emit("PLAN", txt.take(180), onProgress)
-                if (AppStudioManager.readProjectFile(context, slug, "index.html") != null) {
+                if (AppStudioManager.listProjectFiles(context, slug).isNotEmpty()) {
                     finishedSummary = txt.ifBlank { "'$lastTitle' तैयार हो गया है!" }
                     break
                 }
                 messages.put(
                     JSONObject().put("role", "user")
-                        .put("content", "Please write index.html with write_file/edit_file, call check_project, then call finish_project.")
+                        .put("content", "Please create project files with write_file/edit_file, call check_project, then call finish_project.")
                 )
             } else {
                 // Add incremental cache breakpoint on the latest tool result block so next turn reuses prior context at 0.1x cost!
@@ -652,19 +749,25 @@ object AuraCodeAgent {
             if (finishedSummary != null) break
         }
 
-        val rawIndex = AppStudioManager.readProjectFile(context, slug, "index.html")
-        if (rawIndex.isNullOrBlank()) {
-            val msg = "Claude index.html नहीं बना पाया। कृपया दोबारा प्रयास करें।"
+        val allFiles = AppStudioManager.listProjectFiles(context, slug)
+        val validReady = if (projectType == "web") {
+            !AppStudioManager.readProjectFile(context, slug, "index.html").isNullOrBlank()
+        } else {
+            allFiles.isNotEmpty()
+        }
+        if (!validReady) {
+            val msg = "Claude प्रोजेक्ट फ़ाइलें नहीं बना पाया। कृपया दोबारा प्रयास करें।"
             emit("ERROR", msg, onProgress)
             return Result.failure(IllegalStateException(msg))
         }
-        AppStudioManager.updateMetaTitle(context, slug, lastTitle.ifBlank { appTitle })
+        AppStudioManager.updateMetaTitle(context, slug, lastTitle.ifBlank { appTitle }, projectType)
         AppStudioManager.refresh(context)
+        AuraSelfBrain.recordBuildSuccess(context, isFix = prompt.contains("fix", true))
         clearRuntimeError()
         val savedApp = AppStudioManager.openApp(context, slug)
         if (savedApp != null) onAppReady(savedApp)
 
-        val finalMsg = (finishedSummary ?: "'$lastTitle' Claude से तैयार हो गया!") +
+        val finalMsg = (finishedSummary ?: "'$lastTitle' (${projectType.uppercase()}) Claude से तैयार हो गया!") +
             "\n(Total cached reads: $totalCacheRead tok • output: $totalOutput tok)"
         emit("DONE", finalMsg, onProgress)
         ActivityLogStore.record(context, ActivityCategory.CODE, "Claude Code: $lastTitle", finalMsg)

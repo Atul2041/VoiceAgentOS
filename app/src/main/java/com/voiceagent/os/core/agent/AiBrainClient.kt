@@ -27,9 +27,9 @@ sealed class BrainDecision {
 object AiBrainClient {
 
     private val client = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
-        .writeTimeout(30, TimeUnit.SECONDS)
+        .connectTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(42, TimeUnit.SECONDS)
+        .writeTimeout(25, TimeUnit.SECONDS)
         .build()
 
     private const val SYSTEM_PROMPT = """
@@ -103,82 +103,151 @@ You are AURA AI, a sharp, professional Android AI assistant and app builder.
     ): Result<BrainDecision> = withContext(Dispatchers.IO) {
         val latestUserText = history.lastOrNull { it.role == "user" }?.content.orEmpty()
         val staticSystem = """
-            You are ${settings.assistantName.ifBlank { "AURA AI" }}, a sharp Android AI assistant and app builder.
+            You are ${settings.assistantName.ifBlank { "AURA AI" }}, a sharp Super-Brain Android AI assistant with full phone control, screen automation, Termux integration, and autonomous multi-language coding.
             ${AuraPersonality.fromId(settings.personalityId).promptInstruction}
             - Answer ONLY what the user asked, concisely and directly (1-3 sentences unless more detail is requested).
             - Never use filler phrases like "मैंने सुना" or unnecessary chatter.
             - Match the user's language (Hindi, Hinglish, or English).
-            - When a phone action is requested, call the appropriate tool immediately.
-            - For teaching/explaining concepts visually, use `teach_on_whiteboard`.
-            - For factual web research with sources, use `deep_research`.
-            - For recording/running reusable multi-step routines, use `start_macro_recording`, `stop_macro_recording`, `run_macro`.
-            - For switching appearance or voice mood, use `switch_character_theme` / `switch_personality`.
-            - For UI automation, use `read_screen`, `tap_screen_text`, `type_on_screen`, `scroll_screen`, `press_back`, `press_home`, `open_notifications_panel`, `take_screenshot`.
-            - When asked to create/build/edit an app, game, calculator, tracker, or website, ALWAYS call `build_app_with_subagents` (passing `idea`, `app_name`, `title`).
+            - MULTITASKING: When asked to do 2+ independent things at once, call `run_parallel_tasks`. For chained screen/app automation (open → read → tap → type), call `run_phone_workflow` or step through UI tools (`read_screen`, `tap_screen_text`, `type_on_screen`, `scroll_screen`, `press_back`, `press_home`, `open_notifications_panel`, `take_screenshot`).
+            - CODING & TERMUX: When asked to build/edit any app or script, call `build_app_with_subagents` with `project_type` (`web`, `python`, `kotlin`, `kotlin_android`, `java`). Use `termux_export_project` / `termux_run_command` / `termux_check_setup` when the user wants Termux execution.
+            - SELF-EVOLVING BRAIN: Use `save_brain_lesson` / `create_coding_skill` when asked to learn a new rule or reusable pattern.
+            - QUANTUM-INSPIRED CORE: Use `get_quantum_brain_status` for Coherence/failover telemetry, `run_brain_self_heal` to reset tripped circuit breakers, and `quantum_anneal_decision` to evaluate options with simulated quantum annealing.
+            - For teaching visually, use `teach_on_whiteboard`. For factual web research, use `deep_research`. For macros, use `start_macro_recording`, `stop_macro_recording`, `run_macro`.
         """.trimIndent()
         val dynamicPrompt = buildSystemPrompt(context, latestUserText, settings)
-        val provider = resolveProvider(settings)
-        when (provider) {
-            LlmProviderMode.CLAUDE -> callAnthropic(
-                apiKey = settings.claudeApiKey.trim(),
-                model = settings.claudeModel.trim().ifBlank { "claude-haiku-5-5" },
-                staticSystemPrompt = staticSystem,
-                dynamicStateBlock = dynamicPrompt.substringAfter("[Live Device State]", "").let {
-                    if (it.isNotBlank()) "[Live Device State]$it" else ""
-                },
-                history = history
-            )
-            LlmProviderMode.DEEPSEEK -> callOpenAiCompatible(
-                url = "https://api.deepseek.com/chat/completions",
-                apiKey = settings.deepSeekApiKey.trim(),
-                model = "deepseek-chat",
-                systemPrompt = dynamicPrompt,
-                history = history
-            )
-            LlmProviderMode.OPENROUTER -> callOpenAiCompatible(
-                url = "https://openrouter.ai/api/v1/chat/completions",
-                apiKey = settings.openRouterApiKey.trim(),
-                model = "openrouter/free",
-                systemPrompt = dynamicPrompt,
-                history = history
-            )
-            LlmProviderMode.CUSTOM_LOCAL -> callOpenAiCompatible(
-                url = settings.customLlmUrl.trim().let { raw ->
-                    if (raw.endsWith("/chat/completions")) raw
-                    else "${raw.trimEnd('/')}/chat/completions"
-                },
-                apiKey = "",
-                model = settings.customLlmModel.trim().ifBlank { "qwen2.5:7b" },
-                systemPrompt = dynamicPrompt,
-                history = history
-            )
-            LlmProviderMode.GEMINI -> callGemini(dynamicPrompt, history, settings.geminiApiKey.trim())
-            LlmProviderMode.GROQ -> callOpenAiCompatible(
-                url = "https://api.groq.com/openai/v1/chat/completions",
-                apiKey = settings.groqApiKey.trim(),
-                model = "llama-3.3-70b-versatile",
-                systemPrompt = dynamicPrompt,
-                history = history
-            )
-            LlmProviderMode.OPENAI -> callOpenAiCompatible(
-                url = "https://api.openai.com/v1/chat/completions",
-                apiKey = settings.openAiApiKey.trim(),
-                model = "gpt-4o-mini",
-                systemPrompt = dynamicPrompt,
-                history = history
-            )
-            else -> Result.failure(IllegalStateException("NO_API_KEY"))
+        val provider = resolveProvider(settings) ?: return@withContext Result.failure(IllegalStateException("NO_API_KEY"))
+        callSingleProvider(provider, staticSystem, dynamicPrompt, history, settings)
+    }
+
+    /**
+     * Unstoppable Quantum-Inspired Failover Routing:
+     * Orders configured providers by Born-rule probability P(i)=|α|² (keeping explicit user choice FIRST),
+     * shifts phase on failures (circuit breaker), and automatically tunnels to backup providers on error.
+     */
+    suspend fun thinkWithFailover(
+        context: android.content.Context,
+        history: List<ChatTurn>,
+        settings: VoiceSettings,
+        onFailover: ((from: LlmProviderMode, to: LlmProviderMode, reason: String) -> Unit)? = null
+    ): Result<BrainDecision> = withContext(Dispatchers.IO) {
+        val latestUserText = history.lastOrNull { it.role == "user" }?.content.orEmpty()
+        val staticSystem = """
+            You are ${settings.assistantName.ifBlank { "AURA AI" }}, a sharp Quantum-Inspired Super-Brain Android AI assistant with full phone control, screen automation, Termux integration, and autonomous multi-language coding.
+            ${AuraPersonality.fromId(settings.personalityId).promptInstruction}
+            - Answer ONLY what the user asked, concisely and directly (1-3 sentences unless more detail is requested).
+            - Never use filler phrases like "मैंने सुना" or unnecessary chatter.
+            - Match the user's language (Hindi, Hinglish, or English).
+            - MULTITASKING: When asked to do 2+ independent things at once, call `run_parallel_tasks`. For chained screen/app automation (open → read → tap → type), call `run_phone_workflow` or step through UI tools (`read_screen`, `tap_screen_text`, `type_on_screen`, `scroll_screen`, `press_back`, `press_home`, `open_notifications_panel`, `take_screenshot`).
+            - CODING & TERMUX: When asked to build/edit any app or script, call `build_app_with_subagents` with `project_type` (`web`, `python`, `kotlin`, `kotlin_android`, `java`). Use `termux_export_project` / `termux_run_command` / `termux_check_setup` when the user wants Termux execution.
+            - SELF-EVOLVING BRAIN: Use `save_brain_lesson` / `create_coding_skill` when asked to learn a new rule or reusable pattern.
+            - QUANTUM-INSPIRED CORE: Use `get_quantum_brain_status`, `run_brain_self_heal`, and `quantum_anneal_decision` for health telemetry, self-healing, and annealed decision optimization.
+            - For teaching visually, use `teach_on_whiteboard`. For factual web research, use `deep_research`. For macros, use `start_macro_recording`, `stop_macro_recording`, `run_macro`.
+        """.trimIndent()
+        val dynamicPrompt = buildSystemPrompt(context, latestUserText, settings)
+        val configured = getConfiguredProviders(settings)
+        if (configured.isEmpty()) return@withContext Result.failure(IllegalStateException("NO_API_KEY"))
+
+        val preferred = if (settings.llmMode != LlmProviderMode.AUTO && settings.llmMode in configured) {
+            settings.llmMode
+        } else null
+        val ordered = QuantumBrainEngine.rankProviders(configured, preferred)
+
+        var lastError: Throwable? = null
+        var previousFailed: LlmProviderMode? = null
+        var previousReason = ""
+        for ((idx, provider) in ordered.withIndex()) {
+            if (previousFailed != null) {
+                QuantumBrainEngine.recordFailoverAttempt(previousFailed, provider, previousReason)
+                onFailover?.invoke(previousFailed, provider, previousReason)
+            }
+            val startMs = System.currentTimeMillis()
+            val res = callSingleProvider(provider, staticSystem, dynamicPrompt, history, settings)
+            val elapsed = System.currentTimeMillis() - startMs
+            if (res.isSuccess) {
+                QuantumBrainEngine.recordProviderSuccess(provider, elapsed, wasFailover = idx > 0)
+                return@withContext res
+            } else {
+                val err = res.exceptionOrNull() ?: IllegalStateException("Unknown error")
+                val msg = err.localizedMessage ?: "error"
+                QuantumBrainEngine.recordProviderFailure(provider, msg)
+                lastError = err
+                previousFailed = provider
+                previousReason = msg.take(36)
+            }
         }
+        Result.failure(lastError ?: IllegalStateException("ALL_PROVIDERS_FAILED"))
+    }
+
+    private fun callSingleProvider(
+        provider: LlmProviderMode,
+        staticSystem: String,
+        dynamicPrompt: String,
+        history: List<ChatTurn>,
+        settings: VoiceSettings
+    ): Result<BrainDecision> = when (provider) {
+        LlmProviderMode.CLAUDE -> callAnthropic(
+            apiKey = settings.claudeApiKey.trim(),
+            model = settings.claudeModel.trim().ifBlank { "claude-haiku-5-5" },
+            staticSystemPrompt = staticSystem,
+            dynamicStateBlock = dynamicPrompt.substringAfter("[Live Device State]", "").let {
+                if (it.isNotBlank()) "[Live Device State]$it" else ""
+            },
+            history = history
+        )
+        LlmProviderMode.DEEPSEEK -> callOpenAiCompatible(
+            url = "https://api.deepseek.com/chat/completions",
+            apiKey = settings.deepSeekApiKey.trim(),
+            model = "deepseek-chat",
+            systemPrompt = dynamicPrompt,
+            history = history
+        )
+        LlmProviderMode.OPENROUTER -> callOpenAiCompatible(
+            url = "https://openrouter.ai/api/v1/chat/completions",
+            apiKey = settings.openRouterApiKey.trim(),
+            model = "openrouter/free",
+            systemPrompt = dynamicPrompt,
+            history = history
+        )
+        LlmProviderMode.CUSTOM_LOCAL -> callOpenAiCompatible(
+            url = settings.customLlmUrl.trim().let { raw ->
+                if (raw.endsWith("/chat/completions")) raw
+                else "${raw.trimEnd('/')}/chat/completions"
+            },
+            apiKey = "",
+            model = settings.customLlmModel.trim().ifBlank { "qwen2.5:7b" },
+            systemPrompt = dynamicPrompt,
+            history = history
+        )
+        LlmProviderMode.GEMINI -> callGemini(dynamicPrompt, history, settings.geminiApiKey.trim())
+        LlmProviderMode.GROQ -> callOpenAiCompatible(
+            url = "https://api.groq.com/openai/v1/chat/completions",
+            apiKey = settings.groqApiKey.trim(),
+            model = "llama-3.3-70b-versatile",
+            systemPrompt = dynamicPrompt,
+            history = history
+        )
+        LlmProviderMode.OPENAI -> callOpenAiCompatible(
+            url = "https://api.openai.com/v1/chat/completions",
+            apiKey = settings.openAiApiKey.trim(),
+            model = "gpt-4o-mini",
+            systemPrompt = dynamicPrompt,
+            history = history
+        )
+        else -> Result.failure(IllegalStateException("NO_API_KEY"))
+    }
+
+    fun getConfiguredProviders(settings: VoiceSettings): List<LlmProviderMode> = buildList {
+        if (settings.claudeApiKey.isNotBlank()) add(LlmProviderMode.CLAUDE)
+        if (settings.deepSeekApiKey.isNotBlank()) add(LlmProviderMode.DEEPSEEK)
+        if (settings.openRouterApiKey.isNotBlank()) add(LlmProviderMode.OPENROUTER)
+        if (settings.geminiApiKey.isNotBlank()) add(LlmProviderMode.GEMINI)
+        if (settings.groqApiKey.isNotBlank()) add(LlmProviderMode.GROQ)
+        if (settings.customLlmUrl.isNotBlank()) add(LlmProviderMode.CUSTOM_LOCAL)
+        if (settings.openAiApiKey.isNotBlank()) add(LlmProviderMode.OPENAI)
     }
 
     fun hasAnyBrainKey(settings: VoiceSettings): Boolean =
-        settings.claudeApiKey.isNotBlank() ||
-            settings.deepSeekApiKey.isNotBlank() ||
-            settings.openRouterApiKey.isNotBlank() ||
-            settings.customLlmUrl.isNotBlank() ||
-            settings.geminiApiKey.isNotBlank() ||
-            settings.groqApiKey.isNotBlank() ||
-            settings.openAiApiKey.isNotBlank()
+        getConfiguredProviders(settings).isNotEmpty()
 
     private fun resolveProvider(settings: VoiceSettings): LlmProviderMode? {
         return when (settings.llmMode) {
@@ -189,16 +258,7 @@ You are AURA AI, a sharp, professional Android AI assistant and app builder.
             LlmProviderMode.GEMINI -> if (settings.geminiApiKey.isNotBlank()) LlmProviderMode.GEMINI else null
             LlmProviderMode.GROQ -> if (settings.groqApiKey.isNotBlank()) LlmProviderMode.GROQ else null
             LlmProviderMode.OPENAI -> if (settings.openAiApiKey.isNotBlank()) LlmProviderMode.OPENAI else null
-            LlmProviderMode.AUTO -> when {
-                settings.claudeApiKey.isNotBlank() -> LlmProviderMode.CLAUDE
-                settings.deepSeekApiKey.isNotBlank() -> LlmProviderMode.DEEPSEEK
-                settings.openRouterApiKey.isNotBlank() -> LlmProviderMode.OPENROUTER
-                settings.geminiApiKey.isNotBlank() -> LlmProviderMode.GEMINI
-                settings.groqApiKey.isNotBlank() -> LlmProviderMode.GROQ
-                settings.customLlmUrl.isNotBlank() -> LlmProviderMode.CUSTOM_LOCAL
-                settings.openAiApiKey.isNotBlank() -> LlmProviderMode.OPENAI
-                else -> null
-            }
+            LlmProviderMode.AUTO -> getConfiguredProviders(settings).firstOrNull()
         }
     }
 

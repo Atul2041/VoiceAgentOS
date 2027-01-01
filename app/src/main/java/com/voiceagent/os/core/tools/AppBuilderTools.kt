@@ -15,14 +15,22 @@ class BuildAppWithSubAgentsTool(
     override val category = ToolCategory.AUTOMATION
     override val parameters = listOf(
         ToolParameter("idea", "string", "Detailed description of the app or edit requested", required = true),
-        ToolParameter("app_name", "string", "Short slug name like calculator, todo_app, snake_game", required = true),
-        ToolParameter("title", "string", "Human-readable app title", required = true)
+        ToolParameter("app_name", "string", "Short slug name like calculator, todo_app, python_bot", required = true),
+        ToolParameter("title", "string", "Human-readable app title", required = true),
+        ToolParameter(
+            "project_type",
+            "string",
+            "Stack: web (HTML/CSS/JS live preview), python, kotlin, kotlin_android (Compose Gradle), or java",
+            required = false,
+            enumValues = listOf("web", "python", "kotlin", "kotlin_android", "java")
+        )
     )
 
     override suspend fun execute(context: Context, params: Map<String, Any?>): ToolResult {
         val idea = (params["idea"] as? String).orEmpty().trim()
         val appName = (params["app_name"] as? String).orEmpty().ifBlank { "aura_app" }
         val title = (params["title"] as? String).orEmpty().ifBlank { appName }
+        val projectType = (params["project_type"] as? String).orEmpty().ifBlank { "web" }
         if (idea.isBlank()) return ToolResult(false, "कृपया बताएं कि कौन-सा ऐप बनाना है।")
 
         val settings = VoiceSettingsStore.load(context)
@@ -32,6 +40,7 @@ class BuildAppWithSubAgentsTool(
             appSlug = appName,
             appTitle = title,
             settings = settings,
+            projectType = projectType,
             onProgress = onProgress,
             onAppReady = { onAppBuilt() }
         )

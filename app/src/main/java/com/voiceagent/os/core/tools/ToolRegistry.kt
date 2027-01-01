@@ -253,6 +253,23 @@ object ToolRegistry {
         register(PcMediaControlTool())
         register(PcLockScreenTool())
         register(PcRunCommandTool())
+        // Termux Dev Kit + Self-Evolving Brain Skills (117 tools total)
+        register(TermuxCheckSetupTool())
+        register(TermuxRunCommandTool())
+        register(TermuxExportProjectTool())
+        register(SaveBrainLessonTool())
+        register(RecallBrainLessonsTool())
+        register(CreateCodingSkillTool())
+        register(ListCodingSkillsTool())
+        // Super-Brain Parallel Multitasking Core (121 tools total)
+        register(RunParallelTasksTool())
+        register(RunPhoneWorkflowTool())
+        register(ListActiveTasksTool())
+        register(CancelAllTasksTool())
+        // Quantum-Inspired Fault-Tolerant Brain Telemetry (124 tools total)
+        register(GetQuantumBrainStatusTool())
+        register(RunBrainSelfHealTool())
+        register(QuantumAnnealDecisionTool())
     }
 
     fun registerAppStudioCallbacks(
