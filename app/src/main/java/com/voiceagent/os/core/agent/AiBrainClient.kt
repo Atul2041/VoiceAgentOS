@@ -112,6 +112,23 @@ You are AURA AI, a sharp, professional Android AI assistant and app builder.
                 systemPrompt = dynamicPrompt,
                 history = history
             )
+            LlmProviderMode.OPENROUTER -> callOpenAiCompatible(
+                url = "https://openrouter.ai/api/v1/chat/completions",
+                apiKey = settings.openRouterApiKey.trim(),
+                model = "openrouter/free",
+                systemPrompt = dynamicPrompt,
+                history = history
+            )
+            LlmProviderMode.CUSTOM_LOCAL -> callOpenAiCompatible(
+                url = settings.customLlmUrl.trim().let { raw ->
+                    if (raw.endsWith("/chat/completions")) raw
+                    else "${raw.trimEnd('/')}/chat/completions"
+                },
+                apiKey = "",
+                model = settings.customLlmModel.trim().ifBlank { "qwen2.5:7b" },
+                systemPrompt = dynamicPrompt,
+                history = history
+            )
             LlmProviderMode.GEMINI -> callGemini(dynamicPrompt, history, settings.geminiApiKey.trim())
             LlmProviderMode.GROQ -> callOpenAiCompatible(
                 url = "https://api.groq.com/openai/v1/chat/completions",
@@ -133,6 +150,8 @@ You are AURA AI, a sharp, professional Android AI assistant and app builder.
 
     fun hasAnyBrainKey(settings: VoiceSettings): Boolean =
         settings.deepSeekApiKey.isNotBlank() ||
+            settings.openRouterApiKey.isNotBlank() ||
+            settings.customLlmUrl.isNotBlank() ||
             settings.geminiApiKey.isNotBlank() ||
             settings.groqApiKey.isNotBlank() ||
             settings.openAiApiKey.isNotBlank()
@@ -140,13 +159,17 @@ You are AURA AI, a sharp, professional Android AI assistant and app builder.
     private fun resolveProvider(settings: VoiceSettings): LlmProviderMode? {
         return when (settings.llmMode) {
             LlmProviderMode.DEEPSEEK -> if (settings.deepSeekApiKey.isNotBlank()) LlmProviderMode.DEEPSEEK else null
+            LlmProviderMode.OPENROUTER -> if (settings.openRouterApiKey.isNotBlank()) LlmProviderMode.OPENROUTER else null
+            LlmProviderMode.CUSTOM_LOCAL -> if (settings.customLlmUrl.isNotBlank()) LlmProviderMode.CUSTOM_LOCAL else null
             LlmProviderMode.GEMINI -> if (settings.geminiApiKey.isNotBlank()) LlmProviderMode.GEMINI else null
             LlmProviderMode.GROQ -> if (settings.groqApiKey.isNotBlank()) LlmProviderMode.GROQ else null
             LlmProviderMode.OPENAI -> if (settings.openAiApiKey.isNotBlank()) LlmProviderMode.OPENAI else null
             LlmProviderMode.AUTO -> when {
                 settings.deepSeekApiKey.isNotBlank() -> LlmProviderMode.DEEPSEEK
+                settings.openRouterApiKey.isNotBlank() -> LlmProviderMode.OPENROUTER
                 settings.geminiApiKey.isNotBlank() -> LlmProviderMode.GEMINI
                 settings.groqApiKey.isNotBlank() -> LlmProviderMode.GROQ
+                settings.customLlmUrl.isNotBlank() -> LlmProviderMode.CUSTOM_LOCAL
                 settings.openAiApiKey.isNotBlank() -> LlmProviderMode.OPENAI
                 else -> null
             }
@@ -181,11 +204,13 @@ You are AURA AI, a sharp, professional Android AI assistant and app builder.
             .put("temperature", 0.3)
             .put("max_tokens", 4096)
 
-        val request = Request.Builder()
+        val reqBuilder = Request.Builder()
             .url(url)
-            .header("Authorization", "Bearer $apiKey")
             .post(payload.toString().toRequestBody("application/json".toMediaType()))
-            .build()
+        if (apiKey.isNotBlank()) {
+            reqBuilder.header("Authorization", "Bearer $apiKey")
+        }
+        val request = reqBuilder.build()
 
         client.newCall(request).execute().use { response ->
             val raw = response.body?.string().orEmpty()

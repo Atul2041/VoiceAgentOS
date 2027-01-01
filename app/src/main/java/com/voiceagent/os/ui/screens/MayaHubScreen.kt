@@ -89,6 +89,11 @@ fun MayaHubTab(
     var facts by remember(activeProfile) { mutableStateOf(AgentMemoryStore.getFacts(context)) }
     var newFact by remember { mutableStateOf("") }
 
+    var pcUrl by remember(voiceSettings) { mutableStateOf(voiceSettings.pcLinkUrl) }
+    var pcToken by remember(voiceSettings) { mutableStateOf(voiceSettings.pcLinkToken) }
+    var pcEdgeVoice by remember(voiceSettings) { mutableStateOf(voiceSettings.pcEdgeVoice) }
+    var pcStatusText by remember { mutableStateOf("") }
+
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
@@ -96,6 +101,92 @@ fun MayaHubTab(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(vertical = 12.dp)
     ) {
+        // 0. Free Windows PC Companion Link (PC Control + Free Edge-TTS Hindi Voice)
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text(
+                        text = "PC ⇄ Phone Link (FREE Edge-TTS + Remote Control)",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "GitHub के pc-companion/start_aura_pc.bat को Windows PC पर चलाएँ — बिल्कुल फ्री!",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = pcUrl,
+                        onValueChange = { pcUrl = it },
+                        label = { Text("PC Link URL (e.g. http://192.168.1.12:8787)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = pcToken,
+                        onValueChange = { pcToken = it },
+                        label = { Text("Pairing Token") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Free Edge-TTS हिंदी आवाज़:",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val voices = listOf(
+                            "hi-IN-SwaraNeural" to "Swara (हिंदी F)",
+                            "hi-IN-MadhurNeural" to "Madhur (हिंदी M)",
+                            "en-IN-NeerjaNeural" to "Neerja (EN-IN)"
+                        )
+                        items(voices) { (id, label) ->
+                            FilterChip(
+                                selected = pcEdgeVoice == id,
+                                onClick = { pcEdgeVoice = id },
+                                label = { Text(label, fontSize = 11.sp) }
+                            )
+                        }
+                    }
+                    if (pcStatusText.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = pcStatusText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.tertiary
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Button(
+                        onClick = {
+                            val updated = voiceSettings.copy(
+                                pcLinkUrl = pcUrl.trim(),
+                                pcLinkToken = pcToken.trim(),
+                                pcEdgeVoice = pcEdgeVoice
+                            )
+                            onSaveSettings(updated)
+                            pcStatusText = "कनेक्ट किया जा रहा है..."
+                            scope.launch {
+                                val res = com.voiceagent.os.core.pc.PcLinkClient.checkStatus(updated)
+                                pcStatusText = res.getOrElse { "कनेक्ट त्रुटि: ${it.localizedMessage}" }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("PC सेव करें और कनेक्शन जांचें")
+                    }
+                }
+            }
+        }
+
         // 1. WhatsApp Auto-Reply & Incoming Call Voice Announcer
         item {
             Card(

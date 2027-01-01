@@ -187,6 +187,7 @@ class MainActivity : ComponentActivity() {
                     AuraSplashScreen(
                         assistantName = voiceSettings.assistantName,
                         characterTheme = characterTheme,
+                        useAnimeArtwork = voiceSettings.useAnimeArtwork,
                         onFinished = { showSplash = false }
                     )
                     return@VoiceAgentTheme

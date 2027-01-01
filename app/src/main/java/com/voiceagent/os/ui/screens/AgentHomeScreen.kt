@@ -425,6 +425,7 @@ fun AgentHomeScreen(
                     assistantName = assistantName,
                     isWakeWordEnabled = isWakeWordEnabled,
                     autoReplyEnabled = voiceSettings.autoReplyEnabled,
+                    useAnimeArtwork = voiceSettings.useAnimeArtwork,
                     onCommandInputChange = { commandInput = it },
                     onOrbClick = onOrbClick,
                     onStopSpeaking = onStopSpeaking,
@@ -549,6 +550,7 @@ private fun AgentConsoleTab(
     assistantName: String,
     isWakeWordEnabled: Boolean,
     autoReplyEnabled: Boolean,
+    useAnimeArtwork: Boolean,
     onCommandInputChange: (String) -> Unit,
     onOrbClick: () -> Unit,
     onStopSpeaking: () -> Unit,
@@ -649,7 +651,8 @@ private fun AgentConsoleTab(
                 agentState = agentState,
                 rmsLevel = rmsLevel,
                 characterTheme = characterTheme,
-                modifier = Modifier.size(134.dp)
+                useAnimeArtwork = useAnimeArtwork,
+                modifier = Modifier.size(144.dp)
             )
 
             // Maya-UI Neon Audio Spectrum Waveform
@@ -1012,6 +1015,10 @@ private fun ProVoiceSettingsTab(
     var assistantName by remember(currentSettings) { mutableStateOf(currentSettings.assistantName) }
     var characterThemeId by remember(currentSettings) { mutableStateOf(currentSettings.characterThemeId) }
     var personalityId by remember(currentSettings) { mutableStateOf(currentSettings.personalityId) }
+    var openRouterKey by remember(currentSettings) { mutableStateOf(currentSettings.openRouterApiKey) }
+    var customLlmUrl by remember(currentSettings) { mutableStateOf(currentSettings.customLlmUrl) }
+    var customLlmModel by remember(currentSettings) { mutableStateOf(currentSettings.customLlmModel) }
+    var useAnimeArtwork by remember(currentSettings) { mutableStateOf(currentSettings.useAnimeArtwork) }
 
     LazyColumn(
         modifier = modifier
@@ -1076,6 +1083,23 @@ private fun ProVoiceSettingsTab(
                             )
                         }
                     }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("3D / Anime Character Portrait", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            Text("बंद करने पर Vector Hologram HUD दिखेगा", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        androidx.compose.material3.Switch(
+                            checked = useAnimeArtwork,
+                            onCheckedChange = {
+                                useAnimeArtwork = it
+                                onSave(currentSettings.copy(useAnimeArtwork = it))
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -1083,12 +1107,16 @@ private fun ProVoiceSettingsTab(
         item {
             val activeBrain = when {
                 llmMode == LlmProviderMode.DEEPSEEK && deepSeekKey.isNotBlank() -> "DeepSeek V3 ✓"
+                llmMode == LlmProviderMode.OPENROUTER && openRouterKey.isNotBlank() -> "OpenRouter (FREE) ✓"
+                llmMode == LlmProviderMode.CUSTOM_LOCAL && customLlmUrl.isNotBlank() -> "Ollama Local ($customLlmModel) ✓"
                 llmMode == LlmProviderMode.GEMINI && geminiKey.isNotBlank() -> "Gemini 2.5 ✓"
                 llmMode == LlmProviderMode.GROQ && groqKey.isNotBlank() -> "Groq Llama 3.3 ✓"
                 llmMode == LlmProviderMode.OPENAI && openAiKey.isNotBlank() -> "GPT-4o Mini ✓"
                 llmMode == LlmProviderMode.AUTO && deepSeekKey.isNotBlank() -> "DeepSeek V3 (Auto) ✓"
+                llmMode == LlmProviderMode.AUTO && openRouterKey.isNotBlank() -> "OpenRouter Free (Auto) ✓"
                 llmMode == LlmProviderMode.AUTO && geminiKey.isNotBlank() -> "Gemini 2.5 (Auto) ✓"
                 llmMode == LlmProviderMode.AUTO && groqKey.isNotBlank() -> "Groq Llama 3.3 (Auto) ✓"
+                llmMode == LlmProviderMode.AUTO && customLlmUrl.isNotBlank() -> "Ollama Local (Auto) ✓"
                 llmMode == LlmProviderMode.AUTO && openAiKey.isNotBlank() -> "GPT-4o Mini (Auto) ✓"
                 else -> "कोई Brain API Key नहीं"
             }
@@ -1119,14 +1147,14 @@ private fun ProVoiceSettingsTab(
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text(
-                        text = "1. AI Brain API Keys (DeepSeek को प्राथमिकता)",
+                        text = "1. AI Brain API Keys (DeepSeek / FREE OpenRouter / Ollama)",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.tertiary
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "DeepSeek V3 सबसे पहले चुना जाएगा। नीचे से कोई भी Brain चुन सकते हैं।",
+                        text = "मुफ़्त चलाने के लिए OpenRouter Free Key या लोकल PC Ollama URL डालें।",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1136,6 +1164,31 @@ private fun ProVoiceSettingsTab(
                         onValueChange = { deepSeekKey = it },
                         label = { Text("DeepSeek API Key (sk-...) — Priority #1") },
                         visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = openRouterKey,
+                        onValueChange = { openRouterKey = it },
+                        label = { Text("OpenRouter API Key (sk-or-... • FREE openrouter/free)") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = customLlmUrl,
+                        onValueChange = { customLlmUrl = it },
+                        label = { Text("Ollama / Local PC URL (http://192.168.1.12:11434/v1)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = customLlmModel,
+                        onValueChange = { customLlmModel = it },
+                        label = { Text("Local Model Name (e.g. qwen2.5:7b)") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -1306,6 +1359,10 @@ private fun ProVoiceSettingsTab(
                                 groqApiKey = groqKey,
                                 geminiApiKey = geminiKey,
                                 deepSeekApiKey = deepSeekKey,
+                                openRouterApiKey = openRouterKey,
+                                customLlmUrl = customLlmUrl,
+                                customLlmModel = customLlmModel,
+                                useAnimeArtwork = useAnimeArtwork,
                                 cartesiaApiKey = cartesiaKey,
                                 cartesiaVoiceId = cartesiaVoiceId,
                                 elevenLabsApiKey = elevenKey,

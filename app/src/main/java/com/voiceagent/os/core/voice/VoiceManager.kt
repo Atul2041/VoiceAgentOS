@@ -137,13 +137,17 @@ class VoiceManager(
     fun activeBrainLabel(): String {
         val s = _settings.value
         return when {
-            s.llmMode == LlmProviderMode.GEMINI && s.geminiApiKey.isNotBlank() -> "Gemini 2.5"
             s.llmMode == LlmProviderMode.DEEPSEEK && s.deepSeekApiKey.isNotBlank() -> "DeepSeek V3"
+            s.llmMode == LlmProviderMode.OPENROUTER && s.openRouterApiKey.isNotBlank() -> "OpenRouter Free"
+            s.llmMode == LlmProviderMode.CUSTOM_LOCAL && s.customLlmUrl.isNotBlank() -> "Ollama Local"
+            s.llmMode == LlmProviderMode.GEMINI && s.geminiApiKey.isNotBlank() -> "Gemini 2.5"
             s.llmMode == LlmProviderMode.GROQ && s.groqApiKey.isNotBlank() -> "Groq Llama 3.3"
             s.llmMode == LlmProviderMode.OPENAI && s.openAiApiKey.isNotBlank() -> "GPT-4o Mini"
             s.llmMode == LlmProviderMode.AUTO && s.deepSeekApiKey.isNotBlank() -> "DeepSeek V3"
+            s.llmMode == LlmProviderMode.AUTO && s.openRouterApiKey.isNotBlank() -> "OpenRouter Free"
             s.llmMode == LlmProviderMode.AUTO && s.geminiApiKey.isNotBlank() -> "Gemini 2.5"
             s.llmMode == LlmProviderMode.AUTO && s.groqApiKey.isNotBlank() -> "Groq Llama 3.3"
+            s.llmMode == LlmProviderMode.AUTO && s.customLlmUrl.isNotBlank() -> "Ollama Local"
             s.llmMode == LlmProviderMode.AUTO && s.openAiApiKey.isNotBlank() -> "GPT-4o Mini"
             else -> "Local Brain"
         }
@@ -162,10 +166,12 @@ class VoiceManager(
         val s = _settings.value
         return when {
             s.ttsMode == TtsEngineMode.NATIVE -> "Native TTS"
+            s.ttsMode == TtsEngineMode.PC_EDGE_TTS && s.pcLinkUrl.isNotBlank() -> "Edge-TTS (PC)"
             s.ttsMode == TtsEngineMode.OMNIVOICE && s.omniVoiceUrl.isNotBlank() -> "OmniVoice"
             s.ttsMode == TtsEngineMode.CARTESIA && s.cartesiaApiKey.isNotBlank() -> "Cartesia Sonic"
             s.ttsMode == TtsEngineMode.ELEVENLABS && s.elevenLabsApiKey.isNotBlank() -> "ElevenLabs HD"
             s.ttsMode == TtsEngineMode.OPENAI_HD && s.openAiApiKey.isNotBlank() -> "OpenAI HD"
+            s.ttsMode == TtsEngineMode.AUTO && s.pcLinkUrl.isNotBlank() -> "Edge-TTS (PC)"
             s.ttsMode == TtsEngineMode.AUTO && s.cartesiaApiKey.isNotBlank() -> "Cartesia Sonic"
             s.ttsMode == TtsEngineMode.AUTO && s.elevenLabsApiKey.isNotBlank() -> "ElevenLabs HD"
             s.ttsMode == TtsEngineMode.AUTO && s.openAiApiKey.isNotBlank() -> "OpenAI HD"
@@ -317,6 +323,27 @@ class VoiceManager(
     fun speak(text: String) {
         if (_isMuted.value || text.isBlank()) return
         val s = _settings.value
+
+        val usePcEdge = (s.ttsMode == TtsEngineMode.PC_EDGE_TTS || s.ttsMode == TtsEngineMode.AUTO) &&
+            com.voiceagent.os.core.pc.PcLinkClient.isConfigured(s)
+        if (usePcEdge) {
+            ttsJob?.cancel()
+            ttsJob = scope.launch {
+                _agentState.value = AgentState.SPEAKING
+                val res = com.voiceagent.os.core.pc.PcLinkClient.synthesizeEdgeTts(
+                    context = context.applicationContext,
+                    text = text,
+                    settings = s
+                )
+                res.onSuccess { file ->
+                    playAudioFile(file)
+                }.onFailure { err ->
+                    onVoiceError("PC Edge-TTS Fallback → Native TTS (${err.localizedMessage})")
+                    speakNative(text)
+                }
+            }
+            return
+        }
 
         val useOmni = (s.ttsMode == TtsEngineMode.OMNIVOICE ||
             (s.ttsMode == TtsEngineMode.AUTO &&

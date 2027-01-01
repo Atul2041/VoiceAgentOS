@@ -246,6 +246,13 @@ object ToolRegistry {
         register(DeleteMacroTool())
         register(GetActivityLogTool())
         register(GetLiveNetworkSpeedTool())
+        // Free Windows PC Companion Link (110 tools total)
+        register(PcStatusTool())
+        register(PcOpenAppTool())
+        register(PcTypeTextTool())
+        register(PcMediaControlTool())
+        register(PcLockScreenTool())
+        register(PcRunCommandTool())
     }
 
     fun registerAppStudioCallbacks(

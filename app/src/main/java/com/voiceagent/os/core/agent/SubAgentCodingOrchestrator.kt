@@ -140,13 +140,17 @@ object SubAgentCodingOrchestrator {
     ): Result<String> = runCatching {
         val provider = when (settings.llmMode) {
             LlmProviderMode.DEEPSEEK -> if (settings.deepSeekApiKey.isNotBlank()) LlmProviderMode.DEEPSEEK else null
+            LlmProviderMode.OPENROUTER -> if (settings.openRouterApiKey.isNotBlank()) LlmProviderMode.OPENROUTER else null
+            LlmProviderMode.CUSTOM_LOCAL -> if (settings.customLlmUrl.isNotBlank()) LlmProviderMode.CUSTOM_LOCAL else null
             LlmProviderMode.GEMINI -> if (settings.geminiApiKey.isNotBlank()) LlmProviderMode.GEMINI else null
             LlmProviderMode.GROQ -> if (settings.groqApiKey.isNotBlank()) LlmProviderMode.GROQ else null
             LlmProviderMode.OPENAI -> if (settings.openAiApiKey.isNotBlank()) LlmProviderMode.OPENAI else null
             LlmProviderMode.AUTO -> when {
                 settings.deepSeekApiKey.isNotBlank() -> LlmProviderMode.DEEPSEEK
+                settings.openRouterApiKey.isNotBlank() -> LlmProviderMode.OPENROUTER
                 settings.geminiApiKey.isNotBlank() -> LlmProviderMode.GEMINI
                 settings.groqApiKey.isNotBlank() -> LlmProviderMode.GROQ
+                settings.customLlmUrl.isNotBlank() -> LlmProviderMode.CUSTOM_LOCAL
                 settings.openAiApiKey.isNotBlank() -> LlmProviderMode.OPENAI
                 else -> null
             }
@@ -183,6 +187,14 @@ object SubAgentCodingOrchestrator {
         } else {
             val (url, key, model) = when (provider) {
                 LlmProviderMode.DEEPSEEK -> Triple("https://api.deepseek.com/chat/completions", settings.deepSeekApiKey.trim(), "deepseek-chat")
+                LlmProviderMode.OPENROUTER -> Triple("https://openrouter.ai/api/v1/chat/completions", settings.openRouterApiKey.trim(), "openrouter/free")
+                LlmProviderMode.CUSTOM_LOCAL -> Triple(
+                    settings.customLlmUrl.trim().let { raw ->
+                        if (raw.endsWith("/chat/completions")) raw else "${raw.trimEnd('/')}/chat/completions"
+                    },
+                    "",
+                    settings.customLlmModel.trim().ifBlank { "qwen2.5:7b" }
+                )
                 LlmProviderMode.GROQ -> Triple("https://api.groq.com/openai/v1/chat/completions", settings.groqApiKey.trim(), "llama-3.3-70b-versatile")
                 else -> Triple("https://api.openai.com/v1/chat/completions", settings.openAiApiKey.trim(), "gpt-4o-mini")
             }
@@ -198,11 +210,13 @@ object SubAgentCodingOrchestrator {
                 .put("temperature", 0.25)
                 .put("max_tokens", maxTokens)
 
-            val req = Request.Builder()
+            val reqBuilder = Request.Builder()
                 .url(url)
-                .header("Authorization", "Bearer $key")
                 .post(payload.toString().toRequestBody("application/json".toMediaType()))
-                .build()
+            if (key.isNotBlank()) {
+                reqBuilder.header("Authorization", "Bearer $key")
+            }
+            val req = reqBuilder.build()
 
             client.newCall(req).execute().use { resp ->
                 val raw = resp.body?.string().orEmpty()

@@ -9,7 +9,8 @@ enum class SttEngineMode(val label: String) {
 }
 
 enum class TtsEngineMode(val label: String) {
-    AUTO("Auto (Cartesia / ElevenLabs / OpenAI / Native)"),
+    AUTO("Auto (PC Edge-TTS / Cartesia / ElevenLabs / Native)"),
+    PC_EDGE_TTS("Edge-TTS (PC Link • FREE)"),
     OMNIVOICE("OmniVoice Server (Clone)"),
     CARTESIA("Cartesia Sonic TTS"),
     ELEVENLABS("ElevenLabs Flash v2.5"),
@@ -18,8 +19,10 @@ enum class TtsEngineMode(val label: String) {
 }
 
 enum class LlmProviderMode(val label: String) {
-    AUTO("Auto (DeepSeek पहले)"),
+    AUTO("Auto (DeepSeek / OpenRouter / Gemini पहले)"),
     DEEPSEEK("DeepSeek V3"),
+    OPENROUTER("OpenRouter (FREE)"),
+    CUSTOM_LOCAL("Ollama / Local PC"),
     GEMINI("Google Gemini 2.5"),
     GROQ("Groq Llama 3.3"),
     OPENAI("GPT-4o Mini")
@@ -29,12 +32,19 @@ data class VoiceSettings(
     val groqApiKey: String = "",
     val geminiApiKey: String = "",
     val deepSeekApiKey: String = "",
+    val openRouterApiKey: String = "",
+    val customLlmUrl: String = "",
+    val customLlmModel: String = "qwen2.5:7b",
     val cartesiaApiKey: String = "",
     val cartesiaVoiceId: String = "f786b574-daa5-4673-aa0c-cbe3e8534c02",
     val elevenLabsApiKey: String = "",
     val elevenLabsVoiceId: String = "EXAVITQu4vr4xnSDxMaL",
     val openAiApiKey: String = "",
     val omniVoiceUrl: String = "",
+    val pcLinkUrl: String = "",
+    val pcLinkToken: String = "",
+    val pcEdgeVoice: String = "hi-IN-SwaraNeural",
+    val useAnimeArtwork: Boolean = true,
     val sttMode: SttEngineMode = SttEngineMode.AUTO,
     val ttsMode: TtsEngineMode = TtsEngineMode.AUTO,
     val llmMode: LlmProviderMode = LlmProviderMode.AUTO,
@@ -52,12 +62,19 @@ object VoiceSettingsStore {
     private const val KEY_GROQ = "groq_api_key"
     private const val KEY_GEMINI = "gemini_api_key"
     private const val KEY_DEEPSEEK = "deepseek_api_key"
+    private const val KEY_OPENROUTER = "openrouter_api_key"
+    private const val KEY_CUSTOM_LLM_URL = "custom_llm_url"
+    private const val KEY_CUSTOM_LLM_MODEL = "custom_llm_model"
     private const val KEY_CARTESIA = "cartesia_api_key"
     private const val KEY_CARTESIA_VOICE = "cartesia_voice_id"
     private const val KEY_ELEVEN = "elevenlabs_api_key"
     private const val KEY_ELEVEN_VOICE = "elevenlabs_voice_id"
     private const val KEY_OPENAI = "openai_api_key"
     private const val KEY_OMNIVOICE_URL = "omnivoice_url"
+    private const val KEY_PC_LINK_URL = "pc_link_url"
+    private const val KEY_PC_LINK_TOKEN = "pc_link_token"
+    private const val KEY_PC_EDGE_VOICE = "pc_edge_voice"
+    private const val KEY_ANIME_ART = "use_anime_artwork"
     private const val KEY_STT_MODE = "stt_mode"
     private const val KEY_TTS_MODE = "tts_mode"
     private const val KEY_LLM_MODE = "llm_mode"
@@ -79,6 +96,9 @@ object VoiceSettingsStore {
             groqApiKey = prefs.getString(KEY_GROQ, "") ?: "",
             geminiApiKey = prefs.getString(KEY_GEMINI, "") ?: "",
             deepSeekApiKey = prefs.getString(KEY_DEEPSEEK, "") ?: "",
+            openRouterApiKey = prefs.getString(KEY_OPENROUTER, "") ?: "",
+            customLlmUrl = prefs.getString(KEY_CUSTOM_LLM_URL, "") ?: "",
+            customLlmModel = prefs.getString(KEY_CUSTOM_LLM_MODEL, "qwen2.5:7b")?.ifBlank { "qwen2.5:7b" } ?: "qwen2.5:7b",
             cartesiaApiKey = prefs.getString(KEY_CARTESIA, "") ?: "",
             cartesiaVoiceId = prefs.getString(KEY_CARTESIA_VOICE, "f786b574-daa5-4673-aa0c-cbe3e8534c02")
                 ?: "f786b574-daa5-4673-aa0c-cbe3e8534c02",
@@ -87,6 +107,10 @@ object VoiceSettingsStore {
                 ?: "EXAVITQu4vr4xnSDxMaL",
             openAiApiKey = prefs.getString(KEY_OPENAI, "") ?: "",
             omniVoiceUrl = prefs.getString(KEY_OMNIVOICE_URL, "") ?: "",
+            pcLinkUrl = prefs.getString(KEY_PC_LINK_URL, "") ?: "",
+            pcLinkToken = prefs.getString(KEY_PC_LINK_TOKEN, "") ?: "",
+            pcEdgeVoice = prefs.getString(KEY_PC_EDGE_VOICE, "hi-IN-SwaraNeural")?.ifBlank { "hi-IN-SwaraNeural" } ?: "hi-IN-SwaraNeural",
+            useAnimeArtwork = prefs.getBoolean(KEY_ANIME_ART, true),
             sttMode = runCatching { SttEngineMode.valueOf(sttName) }.getOrDefault(SttEngineMode.AUTO),
             ttsMode = runCatching { TtsEngineMode.valueOf(ttsName) }.getOrDefault(TtsEngineMode.AUTO),
             llmMode = runCatching { LlmProviderMode.valueOf(llmName) }.getOrDefault(LlmProviderMode.AUTO),
@@ -108,6 +132,9 @@ object VoiceSettingsStore {
             .putString(KEY_GROQ, settings.groqApiKey.trim())
             .putString(KEY_GEMINI, settings.geminiApiKey.trim())
             .putString(KEY_DEEPSEEK, settings.deepSeekApiKey.trim())
+            .putString(KEY_OPENROUTER, settings.openRouterApiKey.trim())
+            .putString(KEY_CUSTOM_LLM_URL, settings.customLlmUrl.trim().trimEnd('/'))
+            .putString(KEY_CUSTOM_LLM_MODEL, settings.customLlmModel.trim().ifBlank { "qwen2.5:7b" })
             .putString(KEY_CARTESIA, settings.cartesiaApiKey.trim())
             .putString(
                 KEY_CARTESIA_VOICE,
@@ -117,6 +144,10 @@ object VoiceSettingsStore {
             .putString(KEY_ELEVEN_VOICE, settings.elevenLabsVoiceId.trim().ifBlank { "EXAVITQu4vr4xnSDxMaL" })
             .putString(KEY_OPENAI, settings.openAiApiKey.trim())
             .putString(KEY_OMNIVOICE_URL, settings.omniVoiceUrl.trim().trimEnd('/'))
+            .putString(KEY_PC_LINK_URL, settings.pcLinkUrl.trim().trimEnd('/'))
+            .putString(KEY_PC_LINK_TOKEN, settings.pcLinkToken.trim())
+            .putString(KEY_PC_EDGE_VOICE, settings.pcEdgeVoice.trim().ifBlank { "hi-IN-SwaraNeural" })
+            .putBoolean(KEY_ANIME_ART, settings.useAnimeArtwork)
             .putString(KEY_STT_MODE, settings.sttMode.name)
             .putString(KEY_TTS_MODE, settings.ttsMode.name)
             .putString(KEY_LLM_MODE, settings.llmMode.name)

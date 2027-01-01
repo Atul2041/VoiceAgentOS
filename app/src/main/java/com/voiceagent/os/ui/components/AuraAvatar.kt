@@ -8,6 +8,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -34,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -43,9 +45,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.voiceagent.os.R
 import com.voiceagent.os.core.agent.AuraCharacterTheme
 import com.voiceagent.os.core.voice.AgentState
 import kotlinx.coroutines.delay
@@ -88,6 +93,7 @@ fun MayaHudBackground(
 fun AuraSplashScreen(
     assistantName: String = "AURA AI",
     characterTheme: AuraCharacterTheme = AuraCharacterTheme.STUDIO,
+    useAnimeArtwork: Boolean = true,
     onFinished: () -> Unit
 ) {
     var visible by remember { mutableStateOf(false) }
@@ -130,7 +136,8 @@ fun AuraSplashScreen(
                 agentState = AgentState.IDLE,
                 rmsLevel = 0.25f,
                 characterTheme = characterTheme,
-                modifier = Modifier.size(176.dp)
+                useAnimeArtwork = useAnimeArtwork,
+                modifier = Modifier.size(192.dp)
             )
             Spacer(modifier = Modifier.height(18.dp))
             Text(
@@ -142,7 +149,7 @@ fun AuraSplashScreen(
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "HOLOGRAPHIC MOBILE AI OS • v2.0",
+                text = "FREE OPEN-SOURCE AI OS • v2.1",
                 fontSize = 11.sp,
                 letterSpacing = 2.sp,
                 color = Color(0xFF94A3B8)
@@ -156,6 +163,7 @@ fun AuraCharacterView(
     agentState: AgentState,
     rmsLevel: Float,
     characterTheme: AuraCharacterTheme = AuraCharacterTheme.STUDIO,
+    useAnimeArtwork: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val infinite = rememberInfiniteTransition(label = "auraChar")
@@ -215,6 +223,85 @@ fun AuraCharacterView(
         AgentState.THINKING -> Color(0xFFFBBF24)
         AgentState.SPEAKING -> characterTheme.secondaryColor
         AgentState.IDLE -> characterTheme.primaryColor
+    }
+
+    if (useAnimeArtwork) {
+        val portraitRes = when (characterTheme) {
+            AuraCharacterTheme.STUDIO -> R.drawable.aura_avatar_studio
+            AuraCharacterTheme.GREEN -> R.drawable.aura_avatar_green
+            AuraCharacterTheme.VIOLET -> R.drawable.aura_avatar_violet
+            AuraCharacterTheme.JARVIS -> R.drawable.aura_avatar_jarvis
+            AuraCharacterTheme.VENOM -> R.drawable.aura_avatar_venom
+        }
+        val activeScale = when (agentState) {
+            AgentState.SPEAKING -> breath + (mouthWave * 0.028f)
+            AgentState.LISTENING -> breath + (rmsLevel * 0.045f)
+            else -> breath
+        }
+        Box(modifier = modifier, contentAlignment = Alignment.Center) {
+            // Outer rotating holographic HUD rings & reactive glow
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val cx = size.width / 2f
+                val cy = size.height / 2f
+                val radius = (minOf(size.width, size.height) / 2f) * 0.94f
+
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            auraColor.copy(alpha = if (agentState != AgentState.IDLE) 0.42f else 0.24f),
+                            Color.Transparent
+                        ),
+                        center = Offset(cx, cy),
+                        radius = radius * 1.15f
+                    ),
+                    radius = radius * 1.15f,
+                    center = Offset(cx, cy)
+                )
+                val segCount = 36
+                for (i in 0 until segCount) {
+                    val angleDeg = i * (360f / segCount) + ringRotation * 0.25f
+                    val rad = Math.toRadians(angleDeg.toDouble())
+                    val rIn = if (i % 3 == 0) radius * 0.91f else radius * 0.95f
+                    val rOut = radius * 1.02f
+                    drawLine(
+                        color = auraColor.copy(alpha = if (i % 3 == 0) 0.72f else 0.26f),
+                        start = Offset(cx + (rIn * kotlin.math.cos(rad)).toFloat(), cy + (rIn * kotlin.math.sin(rad)).toFloat()),
+                        end = Offset(cx + (rOut * kotlin.math.cos(rad)).toFloat(), cy + (rOut * kotlin.math.sin(rad)).toFloat()),
+                        strokeWidth = if (i % 3 == 0) 2.2.dp.toPx() else 1.dp.toPx()
+                    )
+                }
+                drawArc(
+                    color = auraColor.copy(alpha = 0.9f),
+                    startAngle = ringRotation,
+                    sweepAngle = 115f,
+                    useCenter = false,
+                    topLeft = Offset(cx - radius * 0.94f, cy - radius * 0.94f),
+                    size = Size(radius * 1.88f, radius * 1.88f),
+                    style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+                )
+                drawArc(
+                    color = characterTheme.tertiaryColor.copy(alpha = 0.7f),
+                    startAngle = innerRotation,
+                    sweepAngle = 80f,
+                    useCenter = false,
+                    topLeft = Offset(cx - radius * 0.88f, cy - radius * 0.88f),
+                    size = Size(radius * 1.76f, radius * 1.76f),
+                    style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+                )
+            }
+            // Original 3D/Anime Portrait with breathing + reactive pulse
+            Image(
+                painter = painterResource(id = portraitRes),
+                contentDescription = characterTheme.label,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize(0.76f)
+                    .scale(activeScale)
+                    .clip(CircleShape)
+                    .border(2.5.dp, auraColor.copy(alpha = 0.9f), CircleShape)
+            )
+        }
+        return
     }
 
     Canvas(modifier = modifier) {
