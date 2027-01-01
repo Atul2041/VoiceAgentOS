@@ -1547,6 +1547,68 @@ private fun ProVoiceSettingsTab(
                 }
             }
         }
+
+        item {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+            val lic by com.voiceagent.os.core.license.AuraLicenseManager.state.collectAsState()
+            var keyInput by remember { mutableStateOf("") }
+            var keyMsg by remember { mutableStateOf("") }
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text(
+                        text = "License & Anti-Tamper Firewall",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "${lic.planLabel} • ${lic.expiryLabel.ifBlank { lic.status.name }}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Device Code: ${lic.deviceCode} • Cert=${if (lic.certVerified) "OK" else "FAIL"} • Clock=${if (lic.clockVerified) "OK" else "ALERT"}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OutlinedButton(
+                        onClick = {
+                            clipboard.setText(androidx.compose.ui.text.AnnotatedString(lic.deviceCode))
+                            keyMsg = "Device Code कॉपी हो गया!"
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Copy Device Code") }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = keyInput,
+                        onValueChange = { keyInput = it },
+                        label = { Text("License Key (AURA1.xxx.yyy)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Button(
+                        onClick = {
+                            val r = com.voiceagent.os.core.license.AuraLicenseManager.activateKey(context, keyInput)
+                            keyMsg = r.getOrElse { it.localizedMessage ?: "Invalid key" }
+                            if (r.isSuccess) keyInput = ""
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Activate / Upgrade Key") }
+                    if (keyMsg.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(keyMsg, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
+                    }
+                }
+            }
+        }
     }
 }
 

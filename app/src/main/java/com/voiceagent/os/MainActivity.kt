@@ -196,12 +196,36 @@ class MainActivity : ComponentActivity() {
             }
             VoiceAgentTheme(characterTheme = characterTheme) {
                 var showSplash by remember { mutableStateOf(true) }
+                val licenseState by com.voiceagent.os.core.license.AuraLicenseManager.state.collectAsState()
+                LaunchedEffect(Unit) {
+                    com.voiceagent.os.core.license.AuraLicenseManager.refreshStatus(this@MainActivity)
+                }
+                val gateLifecycle = LocalLifecycleOwner.current
+                DisposableEffect(gateLifecycle) {
+                    val obs = LifecycleEventObserver { _, ev ->
+                        if (ev == Lifecycle.Event.ON_RESUME) {
+                            com.voiceagent.os.core.license.AuraLicenseManager.refreshStatus(this@MainActivity)
+                        }
+                    }
+                    gateLifecycle.lifecycle.addObserver(obs)
+                    onDispose { gateLifecycle.lifecycle.removeObserver(obs) }
+                }
+
                 if (showSplash) {
                     AuraSplashScreen(
                         assistantName = voiceSettings.assistantName,
                         characterTheme = characterTheme,
                         useAnimeArtwork = voiceSettings.useAnimeArtwork,
                         onFinished = { showSplash = false }
+                    )
+                    return@VoiceAgentTheme
+                }
+                if (!licenseState.isUnlocked) {
+                    com.voiceagent.os.ui.screens.AuraLicenseGateScreen(
+                        licenseState = licenseState,
+                        onStateChanged = {
+                            com.voiceagent.os.core.license.AuraLicenseManager.refreshStatus(this@MainActivity)
+                        }
                     )
                     return@VoiceAgentTheme
                 }

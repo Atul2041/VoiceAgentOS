@@ -1,6 +1,6 @@
 {
-  "versionCode": 29,
-  "versionName": "3.1.0",
-  "apkUrl": "https://github.com/Atul2041/VoiceAgentOS/raw/main/releases/AURA-AI-v3.1.0.apk",
-  "notes": "New Glossy Navigation Drawer (20 working buttons with search): AURA Home, Persona, Markets, Marketing, Documents, My Pictures, Study Mode, Website/Coding, Terminal, Games with AURA, Browser, Accessibility, Settings, AURA Rules, PC-Phone, Privacy Policy, About, Upgrade, and Notifications."
+  "versionCode": 30,
+  "versionName": "3.2.0",
+  "apkUrl": "https://github.com/Atul2041/VoiceAgentOS/raw/main/releases/AURA-AI-v3.2.0.apk",
+  "notes": "Offline ECDSA P-256 License Gate (1 Key = 1 Phone), 24-Hour Free Trial, Anti-Tamper Firewall (APK cert signature check, HMAC vault, clock-rollback guard), and License Info card in Settings."
 }
