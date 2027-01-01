@@ -1081,11 +1081,18 @@ private fun ProVoiceSettingsTab(
 @Composable
 private fun MemoryAndToolsTab(modifier: Modifier = Modifier) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    var facts by remember {
+    var activeProfile by remember {
+        mutableStateOf(com.voiceagent.os.core.agent.UserProfileStore.getActiveProfile(context))
+    }
+    var profiles by remember {
+        mutableStateOf(com.voiceagent.os.core.agent.UserProfileStore.getProfiles(context))
+    }
+    var newProfileName by remember { mutableStateOf("") }
+    var facts by remember(activeProfile) {
         mutableStateOf(com.voiceagent.os.core.agent.AgentMemoryStore.getFacts(context))
     }
     var newFact by remember { mutableStateOf("") }
-    val allTools = remember { ToolRegistry.getAllTools() }
+    val scope = rememberCoroutineScope()
 
     LazyColumn(
         modifier = modifier
@@ -1095,6 +1102,51 @@ private fun MemoryAndToolsTab(modifier: Modifier = Modifier) {
         contentPadding = PaddingValues(vertical = 12.dp)
     ) {
         item {
+            Text(
+                text = "यूज़र प्रोफ़ाइल (Multi-User: $activeProfile)",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.tertiary
+            )
+        }
+        item {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(profiles) { profile ->
+                    FilterChip(
+                        selected = profile == activeProfile,
+                        onClick = {
+                            com.voiceagent.os.core.agent.UserProfileStore.setActiveProfile(context, profile)
+                            activeProfile = profile
+                        },
+                        label = { Text(profile) }
+                    )
+                }
+            }
+        }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = newProfileName,
+                    onValueChange = { newProfileName = it },
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text("नई प्रोफ़ाइल (जैसे Work / Family)...") },
+                    singleLine = true
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Button(onClick = {
+                    if (newProfileName.isNotBlank()) {
+                        com.voiceagent.os.core.agent.UserProfileStore.setActiveProfile(context, newProfileName)
+                        activeProfile = com.voiceagent.os.core.agent.UserProfileStore.getActiveProfile(context)
+                        profiles = com.voiceagent.os.core.agent.UserProfileStore.getProfiles(context)
+                        newProfileName = ""
+                    }
+                }) {
+                    Text("बदलें")
+                }
+            }
+        }
+        item {
+            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
             Text(
                 text = "लॉन्ग-टर्म मेमोरी (${facts.size})",
                 style = MaterialTheme.typography.titleMedium,
@@ -1174,10 +1226,21 @@ private fun MemoryAndToolsTab(modifier: Modifier = Modifier) {
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "सभी मोबाइल फीचर्स (स्क्रीन कंट्रोल, कॉल, SMS, ऐप्स, मीडिया, नेविगेशन, कोडिंग, सेंसर) बैकग्राउंड में तैयार हैं और आपकी अनुमति के अनुसार काम करते हैं।",
+                        text = "सभी मोबाइल फीचर्स (स्क्रीन कंट्रोल, कॉल, SMS, ऐप्स, स्मार्ट होम, प्लगइन्स, कोडिंग, सेंसर) बैकग्राउंड में तैयार हैं और आपकी अनुमति के अनुसार काम करते हैं।",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = {
+                            scope.launch {
+                                ToolRegistry.getTool("export_cloud_backup")?.execute(context, emptyMap())
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("क्लाउड बैकअप / डेटा एक्सपोर्ट करें (JSON)")
+                    }
                 }
             }
         }

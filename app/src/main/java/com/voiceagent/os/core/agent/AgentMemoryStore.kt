@@ -5,11 +5,17 @@ import org.json.JSONArray
 
 object AgentMemoryStore {
     private const val PREFS = "aura_ai_memory"
-    private const val KEY_FACTS = "facts_json"
+
+    private fun keyForActive(context: Context): String {
+        val profile = UserProfileStore.getActiveProfile(context)
+            .lowercase()
+            .replace(Regex("[^a-z0-9_]"), "_")
+        return "facts_json_$profile"
+    }
 
     fun getFacts(context: Context): List<String> {
         val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_FACTS, "[]") ?: "[]"
+            .getString(keyForActive(context), "[]") ?: "[]"
         val arr = runCatching { JSONArray(raw) }.getOrDefault(JSONArray())
         return (0 until arr.length())
             .map { arr.optString(it).trim() }
@@ -43,7 +49,7 @@ object AgentMemoryStore {
 
     private fun save(context: Context, list: List<String>) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString(KEY_FACTS, JSONArray(list).toString())
+            .putString(keyForActive(context), JSONArray(list).toString())
             .apply()
     }
 }

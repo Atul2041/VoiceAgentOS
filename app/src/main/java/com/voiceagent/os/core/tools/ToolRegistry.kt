@@ -229,6 +229,15 @@ object ToolRegistry {
         register(OpenInPlayStoreTool())
         register(UninstallAppTool())
         register(CheckRootStatusTool())
+        // Roadmap Expansion: Multi-User, Smart Home, Plugins, Cloud Backup
+        register(SwitchUserProfileTool())
+        register(ListUserProfilesTool())
+        register(RegisterSmartDeviceTool())
+        register(ControlSmartDeviceTool())
+        register(RegisterPluginTool())
+        register(RunPluginTool())
+        register(ListPluginsTool())
+        register(ExportCloudBackupTool())
     }
 
     fun registerAppStudioCallbacks(
