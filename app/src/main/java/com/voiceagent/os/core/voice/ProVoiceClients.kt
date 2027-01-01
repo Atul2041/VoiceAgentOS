@@ -173,6 +173,37 @@ object ProVoiceClients {
         }
     }
 
+    suspend fun synthesizeWithOmniVoice(
+        context: Context,
+        text: String,
+        serverUrl: String,
+        languageCode: String
+    ): Result<File> = withContext(Dispatchers.IO) {
+        runCatching {
+            val langName = if (languageCode.startsWith("hi")) "Hindi" else "English"
+            val payload = JSONObject()
+                .put("text", text)
+                .put("language", langName)
+
+            val request = Request.Builder()
+                .url("${serverUrl.trimEnd('/')}/api/tts")
+                .post(payload.toString().toRequestBody("application/json".toMediaType()))
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    val err = response.body?.string().orEmpty()
+                    throw IllegalStateException("OmniVoice (${response.code}): ${extractError(err)}")
+                }
+                val bytes = response.body?.bytes()
+                    ?: throw IllegalStateException("Empty audio from OmniVoice")
+                val outFile = File(context.cacheDir, "tts_omni_${System.currentTimeMillis()}.wav")
+                outFile.writeBytes(bytes)
+                outFile
+            }
+        }
+    }
+
     private fun extractError(raw: String): String {
         return runCatching {
             val json = JSONObject(raw)

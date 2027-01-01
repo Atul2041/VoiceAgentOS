@@ -148,12 +148,14 @@ class VoiceManager(
         val s = _settings.value
         return when {
             s.ttsMode == TtsEngineMode.NATIVE -> "Native TTS"
+            s.ttsMode == TtsEngineMode.OMNIVOICE && s.omniVoiceUrl.isNotBlank() -> "OmniVoice"
             s.ttsMode == TtsEngineMode.CARTESIA && s.cartesiaApiKey.isNotBlank() -> "Cartesia Sonic"
             s.ttsMode == TtsEngineMode.ELEVENLABS && s.elevenLabsApiKey.isNotBlank() -> "ElevenLabs HD"
             s.ttsMode == TtsEngineMode.OPENAI_HD && s.openAiApiKey.isNotBlank() -> "OpenAI HD"
             s.ttsMode == TtsEngineMode.AUTO && s.cartesiaApiKey.isNotBlank() -> "Cartesia Sonic"
             s.ttsMode == TtsEngineMode.AUTO && s.elevenLabsApiKey.isNotBlank() -> "ElevenLabs HD"
             s.ttsMode == TtsEngineMode.AUTO && s.openAiApiKey.isNotBlank() -> "OpenAI HD"
+            s.ttsMode == TtsEngineMode.AUTO && s.omniVoiceUrl.isNotBlank() -> "OmniVoice"
             else -> "Native TTS"
         }
     }
@@ -301,6 +303,33 @@ class VoiceManager(
     fun speak(text: String) {
         if (_isMuted.value || text.isBlank()) return
         val s = _settings.value
+
+        val useOmni = (s.ttsMode == TtsEngineMode.OMNIVOICE ||
+            (s.ttsMode == TtsEngineMode.AUTO &&
+                s.cartesiaApiKey.isBlank() &&
+                s.elevenLabsApiKey.isBlank() &&
+                s.openAiApiKey.isBlank())) &&
+            s.omniVoiceUrl.isNotBlank()
+
+        if (useOmni) {
+            ttsJob?.cancel()
+            ttsJob = scope.launch {
+                _agentState.value = AgentState.SPEAKING
+                val res = ProVoiceClients.synthesizeWithOmniVoice(
+                    context = context.applicationContext,
+                    text = text,
+                    serverUrl = s.omniVoiceUrl,
+                    languageCode = _language.value.tag
+                )
+                res.onSuccess { file ->
+                    playAudioFile(file)
+                }.onFailure { err ->
+                    onVoiceError("OmniVoice Fallback → Native TTS (${err.localizedMessage})")
+                    speakNative(text)
+                }
+            }
+            return
+        }
 
         val useCartesia = (s.ttsMode == TtsEngineMode.CARTESIA || s.ttsMode == TtsEngineMode.AUTO) &&
             s.cartesiaApiKey.isNotBlank()

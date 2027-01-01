@@ -220,6 +220,7 @@ object ToolRegistry {
         register(BuildMiniAppTool(onAppBuilt = onOpenStudio))
         register(OpenGeneratedAppTool(onAppOpened = onOpenStudio))
         register(GenerateQrCodeTool(onOpenStudio = onOpenStudio))
+        register(GhostCreatorScriptTool(onOpenStudio = onOpenStudio))
     }
 
     fun register(tool: AgentTool) {

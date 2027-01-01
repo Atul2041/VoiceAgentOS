@@ -721,6 +721,7 @@ private fun ProVoiceSettingsTab(
     var elevenKey by remember(currentSettings) { mutableStateOf(currentSettings.elevenLabsApiKey) }
     var elevenVoiceId by remember(currentSettings) { mutableStateOf(currentSettings.elevenLabsVoiceId) }
     var openAiKey by remember(currentSettings) { mutableStateOf(currentSettings.openAiApiKey) }
+    var omniVoiceUrl by remember(currentSettings) { mutableStateOf(currentSettings.omniVoiceUrl) }
     var llmMode by remember(currentSettings) { mutableStateOf(currentSettings.llmMode) }
     var sttMode by remember(currentSettings) { mutableStateOf(currentSettings.sttMode) }
     var ttsMode by remember(currentSettings) { mutableStateOf(currentSettings.ttsMode) }
@@ -877,6 +878,14 @@ private fun ProVoiceSettingsTab(
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = omniVoiceUrl,
+                        onValueChange = { omniVoiceUrl = it },
+                        label = { Text("OmniVoice Server URL (e.g. http://192.168.1.5:8765)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(TtsEngineMode.entries) { mode ->
                             FilterChip(
@@ -937,6 +946,7 @@ private fun ProVoiceSettingsTab(
                                 elevenLabsApiKey = elevenKey,
                                 elevenLabsVoiceId = elevenVoiceId,
                                 openAiApiKey = openAiKey,
+                                omniVoiceUrl = omniVoiceUrl,
                                 sttMode = sttMode,
                                 ttsMode = ttsMode,
                                 llmMode = llmMode,

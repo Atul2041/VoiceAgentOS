@@ -10,6 +10,7 @@ enum class SttEngineMode(val label: String) {
 
 enum class TtsEngineMode(val label: String) {
     AUTO("Auto (Cartesia / ElevenLabs / OpenAI / Native)"),
+    OMNIVOICE("OmniVoice Server (Clone)"),
     CARTESIA("Cartesia Sonic TTS"),
     ELEVENLABS("ElevenLabs Flash v2.5"),
     OPENAI_HD("OpenAI HD TTS"),
@@ -31,6 +32,7 @@ data class VoiceSettings(
     val elevenLabsApiKey: String = "",
     val elevenLabsVoiceId: String = "EXAVITQu4vr4xnSDxMaL",
     val openAiApiKey: String = "",
+    val omniVoiceUrl: String = "",
     val sttMode: SttEngineMode = SttEngineMode.AUTO,
     val ttsMode: TtsEngineMode = TtsEngineMode.AUTO,
     val llmMode: LlmProviderMode = LlmProviderMode.AUTO,
@@ -46,6 +48,7 @@ object VoiceSettingsStore {
     private const val KEY_ELEVEN = "elevenlabs_api_key"
     private const val KEY_ELEVEN_VOICE = "elevenlabs_voice_id"
     private const val KEY_OPENAI = "openai_api_key"
+    private const val KEY_OMNIVOICE_URL = "omnivoice_url"
     private const val KEY_STT_MODE = "stt_mode"
     private const val KEY_TTS_MODE = "tts_mode"
     private const val KEY_LLM_MODE = "llm_mode"
@@ -67,6 +70,7 @@ object VoiceSettingsStore {
             elevenLabsVoiceId = prefs.getString(KEY_ELEVEN_VOICE, "EXAVITQu4vr4xnSDxMaL")
                 ?: "EXAVITQu4vr4xnSDxMaL",
             openAiApiKey = prefs.getString(KEY_OPENAI, "") ?: "",
+            omniVoiceUrl = prefs.getString(KEY_OMNIVOICE_URL, "") ?: "",
             sttMode = runCatching { SttEngineMode.valueOf(sttName) }.getOrDefault(SttEngineMode.AUTO),
             ttsMode = runCatching { TtsEngineMode.valueOf(ttsName) }.getOrDefault(TtsEngineMode.AUTO),
             llmMode = runCatching { LlmProviderMode.valueOf(llmName) }.getOrDefault(LlmProviderMode.AUTO),
@@ -86,6 +90,7 @@ object VoiceSettingsStore {
             .putString(KEY_ELEVEN, settings.elevenLabsApiKey.trim())
             .putString(KEY_ELEVEN_VOICE, settings.elevenLabsVoiceId.trim().ifBlank { "EXAVITQu4vr4xnSDxMaL" })
             .putString(KEY_OPENAI, settings.openAiApiKey.trim())
+            .putString(KEY_OMNIVOICE_URL, settings.omniVoiceUrl.trim().trimEnd('/'))
             .putString(KEY_STT_MODE, settings.sttMode.name)
             .putString(KEY_TTS_MODE, settings.ttsMode.name)
             .putString(KEY_LLM_MODE, settings.llmMode.name)
