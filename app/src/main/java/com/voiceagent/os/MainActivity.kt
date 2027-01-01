@@ -96,6 +96,7 @@ class MainActivity : ComponentActivity() {
                 val partialTranscript by voiceManager.partialTranscript.collectAsState()
                 val rmsLevel by voiceManager.rmsLevel.collectAsState()
                 val isMuted by voiceManager.isMuted.collectAsState()
+                val isHandsFree by voiceManager.isHandsFree.collectAsState()
                 val language by voiceManager.language.collectAsState()
                 val voiceSettings by voiceManager.settings.collectAsState()
                 val generatedApps by AppStudioManager.apps.collectAsState()
@@ -145,6 +146,7 @@ class MainActivity : ComponentActivity() {
                     partialTranscript = partialTranscript,
                     rmsLevel = rmsLevel,
                     isMuted = isMuted,
+                    isHandsFree = isHandsFree,
                     language = language,
                     activeEngineLabel = activeEngineLabel,
                     voiceSettings = voiceSettings,
@@ -170,6 +172,11 @@ class MainActivity : ComponentActivity() {
                     },
                     onStopSpeaking = { voiceManager.stopSpeaking() },
                     onToggleMute = { voiceManager.toggleMute() },
+                    onToggleHandsFree = {
+                        voiceManager.toggleHandsFree()
+                        val mode = if (voiceManager.isHandsFree.value) "Auto (Hands-Free)" else "Tap"
+                        appendLog("System", "वॉइस मोड: $mode")
+                    },
                     onToggleLanguage = {
                         val next = if (language == VoiceLanguage.HINDI) {
                             VoiceLanguage.ENGLISH

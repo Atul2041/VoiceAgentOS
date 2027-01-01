@@ -63,7 +63,7 @@ class AgentOrchestrator(
 
     private suspend fun runBrainLoop(settings: VoiceSettings, maxSteps: Int) {
         repeat(maxSteps) {
-            val decisionResult = AiBrainClient.think(history, settings)
+            val decisionResult = AiBrainClient.think(context, history, settings)
             if (decisionResult.isFailure) {
                 val err = decisionResult.exceptionOrNull()?.localizedMessage ?: "AI Brain error"
                 onLog("System", "AI Brain Fallback: $err")
@@ -190,6 +190,9 @@ class AgentOrchestrator(
 
             lower.contains("driving") || lower.contains("ड्राइव") ->
                 "run_routine" to mapOf("routine" to "driving")
+
+            lower.contains("memory") || lower.contains("मेमोरी") || lower.contains("क्या याद") ->
+                "recall_facts" to emptyMap()
 
             lower.contains("sensor") || lower.contains("सेंसर") ->
                 "read_device_sensors" to emptyMap()

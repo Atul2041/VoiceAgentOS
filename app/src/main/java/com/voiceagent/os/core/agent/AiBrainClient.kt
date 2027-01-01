@@ -42,23 +42,49 @@ You are AURA AI, a world-class, helpful, concise Android AI assistant, Mobile Co
 - After receiving a tool result, summarize the outcome clearly for the user.
 """
 
+    private fun buildSystemPrompt(context: android.content.Context): String {
+        val facts = AgentMemoryStore.getFacts(context)
+        val memoryBlock = if (facts.isEmpty()) {
+            "None saved yet."
+        } else {
+            facts.joinToString("\n") { "- $it" }
+        }
+        val accActive = com.voiceagent.os.core.accessibility.AgentAccessibilityService.instance != null
+        val orbActive = com.voiceagent.os.core.overlay.FloatingOverlayService.isRunning
+
+        return """
+            $SYSTEM_PROMPT
+            
+            [Live Device State]
+            - Accessibility Automation: ${if (accActive) "ENABLED" else "DISABLED"}
+            - Floating AURA Orb: ${if (orbActive) "ENABLED" else "DISABLED"}
+            
+            [Remembered User Facts / Memory]
+            $memoryBlock
+        """.trimIndent()
+    }
+
     suspend fun think(
+        context: android.content.Context,
         history: List<ChatTurn>,
         settings: VoiceSettings
     ): Result<BrainDecision> = withContext(Dispatchers.IO) {
+        val dynamicPrompt = buildSystemPrompt(context)
         val provider = resolveProvider(settings)
         when (provider) {
-            LlmProviderMode.GEMINI -> callGemini(history, settings.geminiApiKey)
+            LlmProviderMode.GEMINI -> callGemini(dynamicPrompt, history, settings.geminiApiKey)
             LlmProviderMode.GROQ -> callOpenAiCompatible(
                 url = "https://api.groq.com/openai/v1/chat/completions",
                 apiKey = settings.groqApiKey,
                 model = "llama-3.3-70b-versatile",
+                systemPrompt = dynamicPrompt,
                 history = history
             )
             LlmProviderMode.OPENAI -> callOpenAiCompatible(
                 url = "https://api.openai.com/v1/chat/completions",
                 apiKey = settings.openAiApiKey,
                 model = "gpt-4o-mini",
+                systemPrompt = dynamicPrompt,
                 history = history
             )
             else -> Result.failure(IllegalStateException("NO_API_KEY"))
@@ -88,10 +114,11 @@ You are AURA AI, a world-class, helpful, concise Android AI assistant, Mobile Co
         url: String,
         apiKey: String,
         model: String,
+        systemPrompt: String,
         history: List<ChatTurn>
     ): Result<BrainDecision> = runCatching {
         val messages = JSONArray().apply {
-            put(JSONObject().put("role", "system").put("content", SYSTEM_PROMPT.trim()))
+            put(JSONObject().put("role", "system").put("content", systemPrompt))
             history.takeLast(12).forEach { turn ->
                 val role = if (turn.role == "tool") "user" else turn.role
                 val content = if (turn.role == "tool") {
@@ -140,6 +167,7 @@ You are AURA AI, a world-class, helpful, concise Android AI assistant, Mobile Co
     }
 
     private fun callGemini(
+        systemPrompt: String,
         history: List<ChatTurn>,
         apiKey: String
     ): Result<BrainDecision> = runCatching {
@@ -164,7 +192,7 @@ You are AURA AI, a world-class, helpful, concise Android AI assistant, Mobile Co
                 "systemInstruction",
                 JSONObject().put(
                     "parts",
-                    JSONArray().put(JSONObject().put("text", SYSTEM_PROMPT.trim()))
+                    JSONArray().put(JSONObject().put("text", systemPrompt))
                 )
             )
             .put("contents", contents)

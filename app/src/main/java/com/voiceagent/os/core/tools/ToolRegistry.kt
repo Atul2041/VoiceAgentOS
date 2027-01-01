@@ -201,6 +201,10 @@ object ToolRegistry {
         register(ReadDeviceSensorsTool())
         register(TorchSosTool())
         register(CalculateMathTool())
+        // Phase 7 Persistent Memory Tools
+        register(RememberFactTool())
+        register(RecallFactsTool())
+        register(ClearMemoryTool())
     }
 
     fun registerAppStudioCallbacks(onOpenStudio: () -> Unit) {

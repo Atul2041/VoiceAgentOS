@@ -102,6 +102,7 @@ fun AgentHomeScreen(
     partialTranscript: String,
     rmsLevel: Float,
     isMuted: Boolean,
+    isHandsFree: Boolean,
     language: VoiceLanguage,
     activeEngineLabel: String,
     voiceSettings: VoiceSettings,
@@ -113,6 +114,7 @@ fun AgentHomeScreen(
     onOrbClick: () -> Unit,
     onStopSpeaking: () -> Unit,
     onToggleMute: () -> Unit,
+    onToggleHandsFree: () -> Unit,
     onToggleLanguage: () -> Unit,
     onRunTool: (String, Map<String, Any?>) -> Unit,
     onSendCommand: (String) -> Unit,
@@ -210,6 +212,16 @@ fun AgentHomeScreen(
                     icon = { Icon(Icons.Default.Tune, contentDescription = null) },
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
                 )
+                NavigationDrawerItem(
+                    label = { Text("मेमोरी और सभी टूल्स (${ToolRegistry.count()})") },
+                    selected = selectedTab == 4,
+                    onClick = {
+                        onSelectTab(4)
+                        scope.launch { drawerState.close() }
+                    },
+                    icon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
+                )
                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
                 NavigationDrawerItem(
                     label = { Text("Floating AURA बबल (ON/OFF)") },
@@ -252,6 +264,17 @@ fun AgentHomeScreen(
                         }
                     },
                     actions = {
+                        FilterChip(
+                            selected = isHandsFree,
+                            onClick = onToggleHandsFree,
+                            label = {
+                                Text(
+                                    text = if (isHandsFree) "Auto" else "Tap",
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
                         FilterChip(
                             selected = true,
                             onClick = onToggleLanguage,
@@ -322,12 +345,13 @@ fun AgentHomeScreen(
                     },
                     onOpenSpecial = onOpenSpecialPermission
                 )
-                else -> ProVoiceSettingsTab(
+                3 -> ProVoiceSettingsTab(
                     modifier = Modifier.padding(innerPadding),
                     currentSettings = voiceSettings,
                     onSave = onSaveVoiceSettings,
                     onTestVoice = onTestProVoice
                 )
+                else -> MemoryAndToolsTab(modifier = Modifier.padding(innerPadding))
             }
         }
     }
@@ -870,11 +894,124 @@ private fun ProVoiceSettingsTab(
                 ) {
                     Text("सेटिंग्स सेव करें")
                 }
-                OutlinedButton(
+                Button(
                     onClick = onTestVoice,
                     modifier = Modifier.weight(1f)
                 ) {
                     Text("आवाज़ टेस्ट करें")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MemoryAndToolsTab(modifier: Modifier = Modifier) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var facts by remember {
+        mutableStateOf(com.voiceagent.os.core.agent.AgentMemoryStore.getFacts(context))
+    }
+    var newFact by remember { mutableStateOf("") }
+    val allTools = remember { ToolRegistry.getAllTools() }
+
+    LazyColumn(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(vertical = 12.dp)
+    ) {
+        item {
+            Text(
+                text = "लॉन्ग-टर्म मेमोरी (${facts.size})",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = newFact,
+                    onValueChange = { newFact = it },
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text("कोई बात याद दिलाएँ...") },
+                    singleLine = true
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Button(onClick = {
+                    if (newFact.isNotBlank()) {
+                        com.voiceagent.os.core.agent.AgentMemoryStore.addFact(context, newFact)
+                        facts = com.voiceagent.os.core.agent.AgentMemoryStore.getFacts(context)
+                        newFact = ""
+                    }
+                }) {
+                    Text("जोड़ें")
+                }
+            }
+        }
+        if (facts.isEmpty()) {
+            item {
+                Text(
+                    text = "अभी कोई मेमोरी सेव नहीं है। आप बोलकर भी कह सकते हैं: 'याद रखना मेरा नाम...'",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        } else {
+            items(facts.indices.toList()) { idx ->
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = facts[idx],
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = {
+                            com.voiceagent.os.core.agent.AgentMemoryStore.removeFact(context, idx)
+                            facts = com.voiceagent.os.core.agent.AgentMemoryStore.getFacts(context)
+                        }) {
+                            Text("हटाएँ", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "सक्रिय टूल्स (${allTools.size})",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.secondary
+            )
+        }
+        items(allTools, key = { it.name }) { tool ->
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(
+                        text = "${tool.name} • ${tool.category.name}",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = tool.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }

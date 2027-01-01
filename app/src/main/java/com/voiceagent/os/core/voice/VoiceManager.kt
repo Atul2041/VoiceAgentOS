@@ -62,6 +62,9 @@ class VoiceManager(
     private val _isMuted = MutableStateFlow(false)
     val isMuted: StateFlow<Boolean> = _isMuted.asStateFlow()
 
+    private val _isHandsFree = MutableStateFlow(false)
+    val isHandsFree: StateFlow<Boolean> = _isHandsFree.asStateFlow()
+
     private val _language = MutableStateFlow(VoiceLanguage.HINDI)
     val language: StateFlow<VoiceLanguage> = _language.asStateFlow()
 
@@ -88,6 +91,9 @@ class VoiceManager(
             override fun onDone(utteranceId: String?) {
                 if (_agentState.value == AgentState.SPEAKING) {
                     _agentState.value = AgentState.IDLE
+                    if (_isHandsFree.value && !_isMuted.value) {
+                        mainHandler.postDelayed({ startListening() }, 350L)
+                    }
                 }
             }
 
@@ -98,6 +104,10 @@ class VoiceManager(
                 }
             }
         })
+    }
+
+    fun toggleHandsFree() {
+        _isHandsFree.value = !_isHandsFree.value
     }
 
     override fun onInit(status: Int) {
@@ -350,6 +360,9 @@ class VoiceManager(
                         runCatching { file.delete() }
                         if (_agentState.value == AgentState.SPEAKING) {
                             _agentState.value = AgentState.IDLE
+                            if (_isHandsFree.value && !_isMuted.value) {
+                                mainHandler.postDelayed({ startListening() }, 350L)
+                            }
                         }
                     }
                     setOnErrorListener { mp, _, _ ->
