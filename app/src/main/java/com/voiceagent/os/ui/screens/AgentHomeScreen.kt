@@ -149,6 +149,7 @@ fun AgentHomeScreen(
 ) {
     var commandInput by remember { mutableStateOf("") }
     var settingsSubTab by remember { mutableIntStateOf(0) }
+    var showPersonaGallery by remember { mutableStateOf(false) }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val whiteboardOpen by WhiteboardState.isOpen.collectAsState()
@@ -159,6 +160,18 @@ fun AgentHomeScreen(
         AuraPersonality.fromId(voiceSettings.personalityId)
     }
     val assistantName = voiceSettings.assistantName.ifBlank { "AURA AI" }
+
+    if (showPersonaGallery) {
+        AuraPersonaGalleryScreen(
+            activeTheme = characterTheme,
+            onApplyTheme = { newTheme ->
+                onSaveVoiceSettings(voiceSettings.copy(characterThemeId = newTheme.id))
+                showPersonaGallery = false
+            },
+            onBack = { showPersonaGallery = false }
+        )
+        return
+    }
 
     if (whiteboardOpen) {
         MayaWhiteboardOverlay(
@@ -210,21 +223,35 @@ fun AgentHomeScreen(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 NavigationDrawerItem(
-                    label = { Text("HUD (मुख्य कमांड सेंटर)") },
+                    label = { Text("Home (Moonlight Companion)") },
                     selected = selectedTab == 0,
                     onClick = { onSelectTab(0); scope.launch { drawerState.close() } },
                     icon = { Icon(Icons.Default.Mic, contentDescription = null) },
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
                 )
                 NavigationDrawerItem(
-                    label = { Text("Activity & Macros (रूटीन)") },
+                    label = { Text("Persona Gallery (Full Looks)") },
+                    selected = false,
+                    onClick = { scope.launch { drawerState.close() }; showPersonaGallery = true },
+                    icon = { Icon(Icons.Default.GraphicEq, contentDescription = null) },
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
+                )
+                NavigationDrawerItem(
+                    label = { Text("Chat History") },
+                    selected = selectedTab == 5,
+                    onClick = { onSelectTab(5); scope.launch { drawerState.close() } },
+                    icon = { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null) },
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
+                )
+                NavigationDrawerItem(
+                    label = { Text("Activity & Q-Brain (रूटीन)") },
                     selected = selectedTab == 1,
                     onClick = { onSelectTab(1); scope.launch { drawerState.close() } },
                     icon = { Icon(Icons.Default.History, contentDescription = null) },
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
                 )
                 NavigationDrawerItem(
-                    label = { Text("App Studio (Self-Coding)") },
+                    label = { Text("App Studio (Code • Cloud APK)") },
                     selected = selectedTab == 2,
                     onClick = { onSelectTab(2); scope.launch { drawerState.close() } },
                     icon = { Icon(Icons.Default.Code, contentDescription = null) },
@@ -297,243 +324,241 @@ fun AgentHomeScreen(
             }
         }
     ) {
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    navigationIcon = {
-                        IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                            Icon(
-                                imageVector = Icons.Default.Menu,
-                                contentDescription = "Menu",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    },
-                    title = {
-                        Column {
-                            Text(
-                                text = assistantName,
-                                fontWeight = FontWeight.ExtraBold,
-                                style = MaterialTheme.typography.titleLarge
-                            )
-                            Text(
-                                text = "${personality.label} • $activeEngineLabel",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    },
-                    actions = {
-                        FilterChip(
-                            selected = isHandsFree,
-                            onClick = onToggleHandsFree,
-                            label = {
-                                Text(
-                                    text = if (isHandsFree) "Auto" else "Tap",
-                                    style = MaterialTheme.typography.labelSmall
-                                )
-                            }
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        FilterChip(
-                            selected = true,
-                            onClick = onToggleLanguage,
-                            label = {
-                                Text(
-                                    text = if (language == VoiceLanguage.HINDI) "हिंदी" else "EN",
-                                    style = MaterialTheme.typography.labelSmall
-                                )
-                            }
-                        )
-                        IconButton(onClick = onToggleMute) {
-                            Icon(
-                                imageVector = if (isMuted) {
-                                    Icons.AutoMirrored.Filled.VolumeOff
-                                } else {
-                                    Icons.AutoMirrored.Filled.VolumeUp
-                                },
-                                contentDescription = if (isMuted) "Unmute" else "Mute",
-                                tint = if (isMuted) {
-                                    MaterialTheme.colorScheme.error
-                                } else {
-                                    MaterialTheme.colorScheme.primary
-                                }
-                            )
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background
-                    )
-                )
-            },
-            bottomBar = {
-                NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surface
-                ) {
-                    val navColors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = MaterialTheme.colorScheme.primary,
-                        selectedTextColor = MaterialTheme.colorScheme.primary,
-                        indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab == 0,
-                        onClick = { onSelectTab(0) },
-                        icon = { Icon(Icons.Default.Mic, contentDescription = "HUD") },
-                        label = { Text("HUD", maxLines = 1) },
-                        colors = navColors
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab == 1,
-                        onClick = { onSelectTab(1) },
-                        icon = { Icon(Icons.Default.History, contentDescription = "Activity") },
-                        label = { Text("Activity", maxLines = 1) },
-                        colors = navColors
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab == 2,
-                        onClick = { onSelectTab(2) },
-                        icon = { Icon(Icons.Default.Code, contentDescription = "Studio") },
-                        label = { Text("Studio", maxLines = 1) },
-                        colors = navColors
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab == 3,
-                        onClick = { onSelectTab(3) },
-                        icon = { Icon(Icons.Default.Dashboard, contentDescription = "Hub") },
-                        label = { Text("Hub", maxLines = 1) },
-                        colors = navColors
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab == 4,
-                        onClick = { onSelectTab(4) },
-                        icon = { Icon(Icons.Default.Settings, contentDescription = "Settings") },
-                        label = { Text("Settings", maxLines = 1) },
-                        colors = navColors
-                    )
-                }
-            }
-        ) { innerPadding ->
-            when (selectedTab) {
-                0 -> AgentConsoleTab(
-                    modifier = Modifier.padding(innerPadding),
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (selectedTab == 0) {
+                AuraMoonlightHome(
+                    assistantName = assistantName,
+                    characterTheme = characterTheme,
+                    personality = personality,
                     agentState = agentState,
                     partialTranscript = partialTranscript,
                     rmsLevel = rmsLevel,
-                    commandInput = commandInput,
+                    isMuted = isMuted,
                     logs = logs,
-                    characterTheme = characterTheme,
-                    assistantName = assistantName,
-                    isWakeWordEnabled = isWakeWordEnabled,
-                    autoReplyEnabled = voiceSettings.autoReplyEnabled,
-                    useAnimeArtwork = voiceSettings.useAnimeArtwork,
+                    commandInput = commandInput,
                     onCommandInputChange = { commandInput = it },
-                    onOrbClick = onOrbClick,
-                    onStopSpeaking = onStopSpeaking,
-                    onRunTool = onRunTool,
-                    onLaunchCameraVision = onLaunchCameraVision,
                     onSendCommand = { text ->
                         if (text.isNotBlank()) {
                             onSendCommand(text)
                             commandInput = ""
                         }
-                    }
-                )
-                1 -> MayaActivityTab(
-                    modifier = Modifier.padding(innerPadding),
-                    onRunRoutine = { routine -> onRunTool("run_routine", mapOf("routine" to routine)) },
-                    onRunMacro = { macroName -> onRunTool("run_macro", mapOf("macro_name" to macroName)) }
-                )
-                2 -> Column(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = {
-                                WhiteboardState.present(
-                                    title = "AURA Interactive Whiteboard",
-                                    formula = "Voice → Plan → Visual",
-                                    diagramType = "flow",
-                                    steps = listOf(
-                                        "बोलें: 'व्हाइटबोर्ड पर फोटोसिंथेसिस समझाओ' या 'पाइथागोरस समझाओ'।",
-                                        "AURA डायग्राम, फ़ॉर्मूला और स्टेप्स यहाँ दिखाएगी।",
-                                        "ऊपर स्पीकर बटन से पूरा पाठ सुनें।"
-                                    )
-                                )
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("Whiteboard")
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                onSelectTab(0)
-                                onSendCommand("Ghost Creator से AI पर 30 सेकंड की Shorts स्क्रिप्ट बनाओ")
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("Ghost Creator")
-                        }
-                    }
-                    AppStudioTab(
-                        modifier = Modifier.weight(1f),
-                        apps = generatedApps,
-                        activeApp = activeApp,
-                        onSelectApp = onSelectGeneratedApp,
-                        onCloseActiveApp = onCloseActiveApp,
-                        onDeleteApp = onDeleteGeneratedApp
-                    )
-                }
-                3 -> MayaHubTab(
-                    modifier = Modifier.padding(innerPadding),
-                    voiceSettings = voiceSettings,
-                    onSaveSettings = onSaveVoiceSettings,
+                    },
+                    onOpenMenu = { scope.launch { drawerState.open() } },
+                    onOpenPersonaGallery = { showPersonaGallery = true },
+                    onOpenWhiteboard = {
+                        WhiteboardState.present(
+                            title = "Pythagoras Theorem",
+                            formula = "a² + b² = c²",
+                            diagramType = "triangle",
+                            steps = listOf(
+                                "समकोण त्रिभुज (Right Triangle) में एक कोण 90° होता है।",
+                                "सबसे लंबी भुजा कर्ण (c) होती है।",
+                                "a² + b² = c² (जैसे 3² + 4² = 25 → c = 5)।"
+                            )
+                        )
+                    },
+                    onOpenActivity = { onSelectTab(1) },
+                    onOpenChatTab = { onSelectTab(5) },
+                    onToggleMute = onToggleMute,
+                    onLaunchCameraVision = onLaunchCameraVision,
                     onRunTool = onRunTool
                 )
-                else -> Column(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FilterChip(
-                            selected = settingsSubTab == 0,
-                            onClick = { settingsSubTab = 0 },
-                            label = { Text("AI & Persona") },
-                            modifier = Modifier.weight(1f)
-                        )
-                        FilterChip(
-                            selected = settingsSubTab == 1,
-                            onClick = { settingsSubTab = 1 },
-                            label = { Text("Permissions (${permissionSnapshot.grantedCount}/${permissionSnapshot.totalCount})") },
-                            modifier = Modifier.weight(1f)
+            } else {
+                Scaffold(
+                    topBar = {
+                        TopAppBar(
+                            navigationIcon = {
+                                IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                                    Icon(
+                                        imageVector = Icons.Default.Menu,
+                                        contentDescription = "Menu",
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            },
+                            title = {
+                                Column {
+                                    Text(
+                                        text = assistantName,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        style = MaterialTheme.typography.titleLarge
+                                    )
+                                    Text(
+                                        text = "${personality.label} • $activeEngineLabel",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            },
+                            actions = {
+                                FilterChip(
+                                    selected = isHandsFree,
+                                    onClick = onToggleHandsFree,
+                                    label = {
+                                        Text(
+                                            text = if (isHandsFree) "Auto" else "Tap",
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                    }
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                FilterChip(
+                                    selected = true,
+                                    onClick = onToggleLanguage,
+                                    label = {
+                                        Text(
+                                            text = if (language == VoiceLanguage.HINDI) "हिंदी" else "EN",
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                    }
+                                )
+                                IconButton(onClick = onToggleMute) {
+                                    Icon(
+                                        imageVector = if (isMuted) {
+                                            Icons.AutoMirrored.Filled.VolumeOff
+                                        } else {
+                                            Icons.AutoMirrored.Filled.VolumeUp
+                                        },
+                                        contentDescription = if (isMuted) "Unmute" else "Mute",
+                                        tint = if (isMuted) {
+                                            MaterialTheme.colorScheme.error
+                                        } else {
+                                            MaterialTheme.colorScheme.primary
+                                        }
+                                    )
+                                }
+                            },
+                            colors = TopAppBarDefaults.topAppBarColors(
+                                containerColor = MaterialTheme.colorScheme.background
+                            )
                         )
                     }
-                    if (settingsSubTab == 0) {
-                        ProVoiceSettingsTab(
-                            modifier = Modifier.weight(1f),
-                            currentSettings = voiceSettings,
-                            onSave = onSaveVoiceSettings,
-                            onTestVoice = onTestProVoice
+                ) { innerPadding ->
+                    val tabModifier = Modifier
+                        .padding(innerPadding)
+                        .padding(bottom = 86.dp)
+                    when (selectedTab) {
+                        1 -> MayaActivityTab(
+                            modifier = tabModifier,
+                            onRunRoutine = { routine -> onRunTool("run_routine", mapOf("routine" to routine)) },
+                            onRunMacro = { macroName -> onRunTool("run_macro", mapOf("macro_name" to macroName)) }
                         )
-                    } else {
-                        PermissionCenterTab(
-                            modifier = Modifier.weight(1f),
-                            snapshot = permissionSnapshot,
-                            onRequestAllRuntime = {
-                                onRequestPermissions(PermissionManager.getAllRuntimePermissions())
-                            },
-                            onRequestGroup = { group ->
-                                onRequestPermissions(group.permissions)
-                            },
-                            onOpenSpecial = onOpenSpecialPermission
+                        2 -> Column(modifier = tabModifier.fillMaxSize()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        WhiteboardState.present(
+                                            title = "AURA Interactive Whiteboard",
+                                            formula = "Voice → Plan → Visual",
+                                            diagramType = "flow",
+                                            steps = listOf(
+                                                "बोलें: 'व्हाइटबोर्ड पर फोटोसिंथेसिस समझाओ' या 'पाइथागोरस समझाओ'।",
+                                                "AURA डायग्राम, फ़ॉर्मूला और स्टेप्स यहाँ दिखाएगी।",
+                                                "ऊपर स्पीकर बटन से पूरा पाठ सुनें।"
+                                            )
+                                        )
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Whiteboard")
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        onSelectTab(5)
+                                        onSendCommand("Ghost Creator से AI पर 30 सेकंड की Shorts स्क्रिप्ट बनाओ")
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Ghost Creator")
+                                }
+                            }
+                            AppStudioTab(
+                                modifier = Modifier.weight(1f),
+                                apps = generatedApps,
+                                activeApp = activeApp,
+                                onSelectApp = onSelectGeneratedApp,
+                                onCloseActiveApp = onCloseActiveApp,
+                                onDeleteApp = onDeleteGeneratedApp
+                            )
+                        }
+                        3 -> MayaHubTab(
+                            modifier = tabModifier,
+                            voiceSettings = voiceSettings,
+                            onSaveSettings = onSaveVoiceSettings,
+                            onRunTool = onRunTool
                         )
+                        5 -> AuraChatHistoryTab(
+                            logs = logs,
+                            commandInput = commandInput,
+                            onCommandInputChange = { commandInput = it },
+                            onSendCommand = { text ->
+                                if (text.isNotBlank()) {
+                                    onSendCommand(text)
+                                    commandInput = ""
+                                }
+                            },
+                            onLaunchCameraVision = onLaunchCameraVision,
+                            modifier = tabModifier
+                        )
+                        else -> Column(modifier = tabModifier.fillMaxSize()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                FilterChip(
+                                    selected = settingsSubTab == 0,
+                                    onClick = { settingsSubTab = 0 },
+                                    label = { Text("AI & Persona") },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                FilterChip(
+                                    selected = settingsSubTab == 1,
+                                    onClick = { settingsSubTab = 1 },
+                                    label = { Text("Permissions (${permissionSnapshot.grantedCount}/${permissionSnapshot.totalCount})") },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            if (settingsSubTab == 0) {
+                                ProVoiceSettingsTab(
+                                    modifier = Modifier.weight(1f),
+                                    currentSettings = voiceSettings,
+                                    onSave = onSaveVoiceSettings,
+                                    onTestVoice = onTestProVoice
+                                )
+                            } else {
+                                PermissionCenterTab(
+                                    modifier = Modifier.weight(1f),
+                                    snapshot = permissionSnapshot,
+                                    onRequestAllRuntime = {
+                                        onRequestPermissions(PermissionManager.getAllRuntimePermissions())
+                                    },
+                                    onRequestGroup = { group ->
+                                        onRequestPermissions(group.permissions)
+                                    },
+                                    onOpenSpecial = onOpenSpecialPermission
+                                )
+                            }
+                        }
                     }
                 }
             }
+
+            // Floating Frosted Pill Bottom Navigation Bar with Glowing Golden Center Mic Orb
+            AuraFloatingBottomBar(
+                selectedTab = selectedTab,
+                agentState = agentState,
+                onSelectTab = onSelectTab,
+                onMicClick = onOrbClick,
+                onStopSpeaking = onStopSpeaking,
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
         }
     }
 }

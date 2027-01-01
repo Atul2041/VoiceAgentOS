@@ -53,7 +53,7 @@ data class VoiceSettings(
     val llmMode: LlmProviderMode = LlmProviderMode.AUTO,
     val autoStartOnBoot: Boolean = false,
     val assistantName: String = "AURA AI",
-    val characterThemeId: String = "studio",
+    val characterThemeId: String = "saree",
     val personalityId: String = "professional",
     val autoReplyEnabled: Boolean = false,
     val autoReplyMessage: String = "मैं अभी व्यस्त हूँ — AURA AI ने आपका मैसेज नोट कर लिया है। जल्दी जवाब दूँगा।",
@@ -129,7 +129,7 @@ object VoiceSettingsStore {
             llmMode = runCatching { LlmProviderMode.valueOf(llmName) }.getOrDefault(LlmProviderMode.AUTO),
             autoStartOnBoot = prefs.getBoolean(KEY_BOOT_AUTO, false),
             assistantName = prefs.getString(KEY_ASSISTANT_NAME, "AURA AI")?.ifBlank { "AURA AI" } ?: "AURA AI",
-            characterThemeId = prefs.getString(KEY_CHARACTER_THEME, "studio") ?: "studio",
+            characterThemeId = prefs.getString(KEY_CHARACTER_THEME, "saree") ?: "saree",
             personalityId = prefs.getString(KEY_PERSONALITY, "professional") ?: "professional",
             autoReplyEnabled = prefs.getBoolean(KEY_AUTO_REPLY, false),
             autoReplyMessage = prefs.getString(
