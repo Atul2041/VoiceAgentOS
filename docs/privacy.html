@@ -34,7 +34,7 @@
         <p>Your voice preferences, conversation history, automation rules, and any third-party AI API keys you enter (such as DeepSeek, Gemini, Claude, or OpenAI) are stored locally on your Android device. AURA AI does not collect or sell those API keys.</p>
 
         <h2>2. Device Code &amp; License Sync</h2>
-        <p>To enforce single-device licensing, AURA AI computes a one-way SHA-256 Device Code derived from the device's Android ID. When syncing license status online, the app queries a public SHA-256 hash (`AURA-PUB-v1:&lt;DEVICE_CODE&gt;`) so raw Device Codes are not published publicly.</p>
+        <p>To enforce single-device licensing, AURA AI computes a one-way SHA-256 Device Code derived from the device's Android ID. When syncing license status online, the app queries a public SHA-256 hash (<code>AURA-PUB-v1:&lt;DEVICE_CODE&gt;</code>) so raw Device Codes are not published publicly.</p>
 
         <h2>3. Payments &amp; Checkout</h2>
         <p>When you open an encrypted 120-second payment QR/link, the request payload is encrypted using ECIES P-256 and AES-256-GCM. Financial card details, UPI credentials, billing addresses, and tax calculations are handled solely by our payment processor (Merchant of Record). AURA AI never receives or stores your card numbers or bank credentials.</p>
