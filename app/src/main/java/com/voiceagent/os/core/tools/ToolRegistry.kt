@@ -72,6 +72,9 @@ object ToolRegistry {
     init {
         register(GetDeviceInfoTool())
         register(CheckPermissionsTool())
+        register(ToggleTorchTool())
+        register(AdjustVolumeTool())
+        register(GetBatteryInfoTool())
     }
 
     fun register(tool: AgentTool) {

@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">VoiceAgent OS</string>
+    <string name="accessibility_service_description">VoiceAgent OS को आपकी अनुमति से स्क्रीन पढ़ने और दूसरे ऐप्स में ऑटोमेशन करने की सुविधा देता है।</string>
 </resources>

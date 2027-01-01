@@ -64,13 +64,9 @@ enum class SpecialPermission(
         title = "Floating Overlay (स्क्रीन के ऊपर)",
         description = "किसी भी ऐप के ऊपर Voice Orb दिखाने के लिए"
     ),
-    WRITE_SETTINGS(
-        title = "System Settings (ब्राइटनेस / साउंड)",
-        description = "सिस्टम ब्राइटनेस और रिंगटोन सेटिंग बदलने के लिए"
-    ),
     ACCESSIBILITY(
         title = "Accessibility Service (ऑटोमेशन)",
-        description = "Phase 5 में दूसरे ऐप्स में टैप और टाइप करने के लिए"
+        description = "स्क्रीन पढ़ने और दूसरे ऐप्स में ऑटोमेशन करने के लिए"
     )
 }
 
@@ -94,7 +90,6 @@ object PermissionManager {
     fun isSpecialGranted(context: Context, special: SpecialPermission): Boolean =
         when (special) {
             SpecialPermission.OVERLAY -> Settings.canDrawOverlays(context)
-            SpecialPermission.WRITE_SETTINGS -> Settings.System.canWrite(context)
             SpecialPermission.ACCESSIBILITY -> isAccessibilityEnabled(context)
         }
 
@@ -117,10 +112,6 @@ object PermissionManager {
                 Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                 Uri.parse("package:${context.packageName}")
             )
-            SpecialPermission.WRITE_SETTINGS -> Intent(
-                Settings.ACTION_MANAGE_WRITE_SETTINGS,
-                Uri.parse("package:${context.packageName}")
-            )
             SpecialPermission.ACCESSIBILITY -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
         }.apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -129,6 +120,9 @@ object PermissionManager {
     }
 
     private fun isAccessibilityEnabled(context: Context): Boolean {
+        if (com.voiceagent.os.core.accessibility.AgentAccessibilityService.instance != null) {
+            return true
+        }
         val enabledServices = Settings.Secure.getString(
             context.contentResolver,
             Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES

@@ -2,6 +2,7 @@ package com.voiceagent.os.ui.screens
 
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -21,22 +22,27 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -51,10 +57,8 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,7 +66,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -73,48 +76,29 @@ import com.voiceagent.os.core.permissions.SpecialPermission
 import com.voiceagent.os.core.tools.ToolRegistry
 import com.voiceagent.os.core.voice.AgentLogEntry
 import com.voiceagent.os.core.voice.AgentState
-import kotlinx.coroutines.launch
+import com.voiceagent.os.core.voice.VoiceLanguage
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AgentHomeScreen(
+    agentState: AgentState,
+    partialTranscript: String,
+    rmsLevel: Float,
+    isMuted: Boolean,
+    language: VoiceLanguage,
+    logs: List<AgentLogEntry>,
     permissionSnapshot: PermissionSnapshot,
+    onOrbClick: () -> Unit,
+    onStopSpeaking: () -> Unit,
+    onToggleMute: () -> Unit,
+    onToggleLanguage: () -> Unit,
+    onRunTool: (String, Map<String, Any?>) -> Unit,
+    onSendCommand: (String) -> Unit,
     onRequestPermissions: (List<String>) -> Unit,
     onOpenSpecialPermission: (SpecialPermission) -> Unit
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
-    var agentState by remember { mutableStateOf(AgentState.IDLE) }
     var commandInput by remember { mutableStateOf("") }
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-
-    val logs = remember {
-        mutableStateListOf(
-            AgentLogEntry(
-                id = 1L,
-                speaker = "Agent",
-                text = "नमस्ते! Phase 1 कोर सिस्टम तैयार है। नीचे दिए गए 'अनुमति केंद्र' में जाकर परमिशन दें, या टेस्ट टूल्स चलाएँ।"
-            )
-        )
-    }
-
-    fun appendLog(speaker: String, text: String) {
-        logs.add(0, AgentLogEntry(id = System.nanoTime(), speaker = speaker, text = text))
-    }
-
-    fun runTool(toolName: String) {
-        scope.launch {
-            agentState = AgentState.THINKING
-            val tool = ToolRegistry.getTool(toolName)
-            val result = tool?.execute(context, emptyMap())
-            if (result != null) {
-                appendLog("Agent", result.message)
-            } else {
-                appendLog("Agent", "टूल '$toolName' नहीं मिला।")
-            }
-            agentState = AgentState.IDLE
-        }
-    }
 
     Scaffold(
         topBar = {
@@ -127,9 +111,36 @@ fun AgentHomeScreen(
                             style = MaterialTheme.typography.titleLarge
                         )
                         Text(
-                            text = "Phase 1 • ${ToolRegistry.count()} टूल्स • ${permissionSnapshot.grantedCount}/${permissionSnapshot.totalCount} अनुमतियाँ",
+                            text = "Phase 2 • ${ToolRegistry.count()} टूल्स • ${permissionSnapshot.grantedCount}/${permissionSnapshot.totalCount} अनुमतियाँ",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                actions = {
+                    FilterChip(
+                        selected = true,
+                        onClick = onToggleLanguage,
+                        label = {
+                            Text(
+                                text = if (language == VoiceLanguage.HINDI) "हिंदी" else "EN",
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
+                    )
+                    IconButton(onClick = onToggleMute) {
+                        Icon(
+                            imageVector = if (isMuted) {
+                                Icons.AutoMirrored.Filled.VolumeOff
+                            } else {
+                                Icons.AutoMirrored.Filled.VolumeUp
+                            },
+                            contentDescription = if (isMuted) "Unmute" else "Mute",
+                            tint = if (isMuted) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            }
                         )
                     }
                 },
@@ -159,33 +170,18 @@ fun AgentHomeScreen(
             AgentConsoleTab(
                 modifier = Modifier.padding(innerPadding),
                 agentState = agentState,
+                partialTranscript = partialTranscript,
+                rmsLevel = rmsLevel,
                 commandInput = commandInput,
                 logs = logs,
                 onCommandInputChange = { commandInput = it },
-                onOrbClick = {
-                    agentState = if (agentState == AgentState.IDLE) {
-                        appendLog("System", "माइक ट्रिगर हुआ (Phase 2 में Live STT/TTS जुड़ेगा)।")
-                        AgentState.LISTENING
-                    } else {
-                        AgentState.IDLE
-                    }
-                },
-                onRunTool = ::runTool,
+                onOrbClick = onOrbClick,
+                onStopSpeaking = onStopSpeaking,
+                onRunTool = onRunTool,
                 onSendCommand = { text ->
                     if (text.isNotBlank()) {
-                        appendLog("You", text)
+                        onSendCommand(text)
                         commandInput = ""
-                        when {
-                            text.contains("device", ignoreCase = true) || text.contains("फोन") ->
-                                runTool("get_device_info")
-                            text.contains("perm", ignoreCase = true) || text.contains("अनुमति") ->
-                                runTool("check_permissions_status")
-                            else ->
-                                appendLog(
-                                    "Agent",
-                                    "कमांड मिला: \"$text\" — Phase 3 में AI Brain इसे ऑटोमैटिक 150+ टूल्स से जोड़ेगा।"
-                                )
-                        }
                     }
                 }
             )
@@ -209,23 +205,38 @@ fun AgentHomeScreen(
 private fun AgentConsoleTab(
     modifier: Modifier = Modifier,
     agentState: AgentState,
+    partialTranscript: String,
+    rmsLevel: Float,
     commandInput: String,
     logs: List<AgentLogEntry>,
     onCommandInputChange: (String) -> Unit,
     onOrbClick: () -> Unit,
-    onRunTool: (String) -> Unit,
+    onStopSpeaking: () -> Unit,
+    onRunTool: (String, Map<String, Any?>) -> Unit,
     onSendCommand: (String) -> Unit
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "orbPulse")
-    val pulseScale by infiniteTransition.animateFloat(
+    val idleScale by infiniteTransition.animateFloat(
         initialValue = 1f,
-        targetValue = if (agentState == AgentState.LISTENING) 1.14f else 1.04f,
+        targetValue = 1.05f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = if (agentState == AgentState.LISTENING) 650 else 1600),
+            animation = tween(durationMillis = 1500),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "scale"
+        label = "idleScale"
     )
+    val micScale by animateFloatAsState(
+        targetValue = if (agentState == AgentState.LISTENING) 1.06f + (rmsLevel * 0.24f) else idleScale,
+        animationSpec = tween(durationMillis = 90),
+        label = "micScale"
+    )
+
+    val orbColor = when (agentState) {
+        AgentState.LISTENING -> Color(0xFF34D399)
+        AgentState.THINKING -> Color(0xFFFBBF24)
+        AgentState.SPEAKING -> Color(0xFF818CF8)
+        AgentState.IDLE -> MaterialTheme.colorScheme.primary
+    }
 
     Column(
         modifier = modifier
@@ -233,68 +244,102 @@ private fun AgentConsoleTab(
             .padding(horizontal = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
         Box(
             modifier = Modifier
-                .size(136.dp)
-                .scale(pulseScale)
+                .size(132.dp)
+                .scale(micScale)
                 .clip(CircleShape)
                 .background(
                     Brush.radialGradient(
                         colors = listOf(
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
-                            MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f),
+                            orbColor.copy(alpha = 0.85f),
+                            MaterialTheme.colorScheme.secondary.copy(alpha = 0.32f),
                             Color.Transparent
                         )
                     )
                 )
-                .border(
-                    width = 2.dp,
-                    color = MaterialTheme.colorScheme.primary,
-                    shape = CircleShape
-                )
-                .clickable(onClick = onOrbClick),
+                .border(width = 2.dp, color = orbColor, shape = CircleShape)
+                .clickable(
+                    onClick = {
+                        if (agentState == AgentState.SPEAKING) onStopSpeaking() else onOrbClick()
+                    }
+                ),
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Default.Mic,
+                imageVector = when (agentState) {
+                    AgentState.SPEAKING -> Icons.Default.Stop
+                    AgentState.LISTENING -> Icons.Default.GraphicEq
+                    else -> Icons.Default.Mic
+                },
                 contentDescription = "Voice Mic",
-                modifier = Modifier.size(48.dp),
+                modifier = Modifier.size(46.dp),
                 tint = Color.White
             )
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = agentState.label,
+            text = if (partialTranscript.isNotBlank()) "“$partialTranscript”" else agentState.label,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.primary,
+            color = orbColor,
             textAlign = TextAlign.Center
         )
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
-        Row(
+        LazyRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            FilledTonalButton(
-                onClick = { onRunTool("get_device_info") },
-                modifier = Modifier.weight(1f)
-            ) {
-                Text("डिवाइस जानकारी", maxLines = 1)
+            item {
+                FilterChip(
+                    selected = false,
+                    onClick = { onRunTool("toggle_torch", mapOf("enable" to true)) },
+                    label = { Text("टॉर्च ON") }
+                )
             }
-            FilledTonalButton(
-                onClick = { onRunTool("check_permissions_status") },
-                modifier = Modifier.weight(1f)
-            ) {
-                Text("अनुमति जांचें", maxLines = 1)
+            item {
+                FilterChip(
+                    selected = false,
+                    onClick = { onRunTool("toggle_torch", mapOf("enable" to false)) },
+                    label = { Text("टॉर्च OFF") }
+                )
+            }
+            item {
+                FilterChip(
+                    selected = false,
+                    onClick = { onRunTool("get_battery_info", emptyMap()) },
+                    label = { Text("बैटरी") }
+                )
+            }
+            item {
+                FilterChip(
+                    selected = false,
+                    onClick = { onRunTool("adjust_volume", mapOf("direction" to "up")) },
+                    label = { Text("वॉल्यूम +") }
+                )
+            }
+            item {
+                FilterChip(
+                    selected = false,
+                    onClick = { onRunTool("get_device_info", emptyMap()) },
+                    label = { Text("डिवाइस") }
+                )
+            }
+            item {
+                FilterChip(
+                    selected = false,
+                    onClick = { onRunTool("check_permissions_status", emptyMap()) },
+                    label = { Text("अनुमतियाँ") }
+                )
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         LazyColumn(
             modifier = Modifier
@@ -358,7 +403,7 @@ private fun AgentConsoleTab(
                     .background(MaterialTheme.colorScheme.primary)
             ) {
                 Icon(
-                    imageVector = Icons.Default.Send,
+                    imageVector = Icons.AutoMirrored.Filled.Send,
                     contentDescription = "Send",
                     tint = MaterialTheme.colorScheme.onPrimary
                 )
