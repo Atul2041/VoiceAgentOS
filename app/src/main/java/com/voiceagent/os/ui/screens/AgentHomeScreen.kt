@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -48,6 +49,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -67,6 +69,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.voiceagent.os.core.permissions.PermissionGroup
@@ -76,7 +79,10 @@ import com.voiceagent.os.core.permissions.SpecialPermission
 import com.voiceagent.os.core.tools.ToolRegistry
 import com.voiceagent.os.core.voice.AgentLogEntry
 import com.voiceagent.os.core.voice.AgentState
+import com.voiceagent.os.core.voice.SttEngineMode
+import com.voiceagent.os.core.voice.TtsEngineMode
 import com.voiceagent.os.core.voice.VoiceLanguage
+import com.voiceagent.os.core.voice.VoiceSettings
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -86,6 +92,8 @@ fun AgentHomeScreen(
     rmsLevel: Float,
     isMuted: Boolean,
     language: VoiceLanguage,
+    activeEngineLabel: String,
+    voiceSettings: VoiceSettings,
     logs: List<AgentLogEntry>,
     permissionSnapshot: PermissionSnapshot,
     onOrbClick: () -> Unit,
@@ -94,6 +102,8 @@ fun AgentHomeScreen(
     onToggleLanguage: () -> Unit,
     onRunTool: (String, Map<String, Any?>) -> Unit,
     onSendCommand: (String) -> Unit,
+    onSaveVoiceSettings: (VoiceSettings) -> Unit,
+    onTestProVoice: () -> Unit,
     onRequestPermissions: (List<String>) -> Unit,
     onOpenSpecialPermission: (SpecialPermission) -> Unit
 ) {
@@ -111,7 +121,7 @@ fun AgentHomeScreen(
                             style = MaterialTheme.typography.titleLarge
                         )
                         Text(
-                            text = "Phase 2 • ${ToolRegistry.count()} टूल्स • ${permissionSnapshot.grantedCount}/${permissionSnapshot.totalCount} अनुमतियाँ",
+                            text = "$activeEngineLabel • ${ToolRegistry.count()} टूल्स • ${permissionSnapshot.grantedCount}/${permissionSnapshot.totalCount}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -163,11 +173,17 @@ fun AgentHomeScreen(
                     icon = { Icon(Icons.Default.Security, contentDescription = "Permissions") },
                     label = { Text("अनुमति केंद्र") }
                 )
+                NavigationBarItem(
+                    selected = selectedTab == 2,
+                    onClick = { selectedTab = 2 },
+                    icon = { Icon(Icons.Default.Tune, contentDescription = "Pro Voice") },
+                    label = { Text("Pro Voice") }
+                )
             }
         }
     ) { innerPadding ->
-        if (selectedTab == 0) {
-            AgentConsoleTab(
+        when (selectedTab) {
+            0 -> AgentConsoleTab(
                 modifier = Modifier.padding(innerPadding),
                 agentState = agentState,
                 partialTranscript = partialTranscript,
@@ -185,8 +201,7 @@ fun AgentHomeScreen(
                     }
                 }
             )
-        } else {
-            PermissionCenterTab(
+            1 -> PermissionCenterTab(
                 modifier = Modifier.padding(innerPadding),
                 snapshot = permissionSnapshot,
                 onRequestAllRuntime = {
@@ -196,6 +211,12 @@ fun AgentHomeScreen(
                     onRequestPermissions(group.permissions)
                 },
                 onOpenSpecial = onOpenSpecialPermission
+            )
+            else -> ProVoiceSettingsTab(
+                modifier = Modifier.padding(innerPadding),
+                currentSettings = voiceSettings,
+                onSave = onSaveVoiceSettings,
+                onTestVoice = onTestProVoice
             )
         }
     }
@@ -551,6 +572,159 @@ private fun PermissionCard(
                             MaterialTheme.colorScheme.primary
                         }
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProVoiceSettingsTab(
+    modifier: Modifier = Modifier,
+    currentSettings: VoiceSettings,
+    onSave: (VoiceSettings) -> Unit,
+    onTestVoice: () -> Unit
+) {
+    var groqKey by remember(currentSettings) { mutableStateOf(currentSettings.groqApiKey) }
+    var elevenKey by remember(currentSettings) { mutableStateOf(currentSettings.elevenLabsApiKey) }
+    var elevenVoiceId by remember(currentSettings) { mutableStateOf(currentSettings.elevenLabsVoiceId) }
+    var openAiKey by remember(currentSettings) { mutableStateOf(currentSettings.openAiApiKey) }
+    var sttMode by remember(currentSettings) { mutableStateOf(currentSettings.sttMode) }
+    var ttsMode by remember(currentSettings) { mutableStateOf(currentSettings.ttsMode) }
+
+    LazyColumn(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(vertical = 12.dp)
+    ) {
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text(
+                        text = "Pro STT (दुनिया का सबसे तेज़ सुनने वाला इंजन)",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Groq Whisper Large v3 Turbo: शोरगुल, हिंदी और Hinglish को 98%+ सटीकता से सुनता है।",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = groqKey,
+                        onValueChange = { groqKey = it },
+                        label = { Text("Groq API Key (gsk_...)") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(SttEngineMode.entries) { mode ->
+                            FilterChip(
+                                selected = sttMode == mode,
+                                onClick = { sttMode = mode },
+                                label = { Text(mode.label, style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text(
+                        text = "Pro TTS (बिल्कुल इंसान जैसी नेचुरल आवाज़)",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "ElevenLabs Flash v2.5 या OpenAI HD TTS जोड़ें। Key न होने पर ऐप अपने-आप Android Native TTS इस्तेमाल करेगा।",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = elevenKey,
+                        onValueChange = { elevenKey = it },
+                        label = { Text("ElevenLabs API Key") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = elevenVoiceId,
+                        onValueChange = { elevenVoiceId = it },
+                        label = { Text("ElevenLabs Voice ID") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = openAiKey,
+                        onValueChange = { openAiKey = it },
+                        label = { Text("OpenAI API Key (वैकल्पिक — HD TTS)") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(TtsEngineMode.entries) { mode ->
+                            FilterChip(
+                                selected = ttsMode == mode,
+                                onClick = { ttsMode = mode },
+                                label = { Text(mode.label, style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Button(
+                    onClick = {
+                        onSave(
+                            VoiceSettings(
+                                groqApiKey = groqKey,
+                                elevenLabsApiKey = elevenKey,
+                                elevenLabsVoiceId = elevenVoiceId,
+                                openAiApiKey = openAiKey,
+                                sttMode = sttMode,
+                                ttsMode = ttsMode
+                            )
+                        )
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("सेटिंग्स सेव करें")
+                }
+                OutlinedButton(
+                    onClick = onTestVoice,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("आवाज़ टेस्ट करें")
                 }
             }
         }

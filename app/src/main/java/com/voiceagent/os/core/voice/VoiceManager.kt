@@ -2,6 +2,7 @@ package com.voiceagent.os.core.voice
 
 import android.content.Context
 import android.content.Intent
+import android.media.MediaPlayer
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -10,9 +11,18 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.io.File
 import java.util.Locale
 import java.util.UUID
 
@@ -28,9 +38,16 @@ class VoiceManager(
 ) : TextToSpeech.OnInitListener {
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
     private var speechRecognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
+    private var mediaPlayer: MediaPlayer? = null
+
+    private val proRecorder = ProAudioRecorder(context.applicationContext)
+    private var amplitudeJob: Job? = null
+    private var isProRecording = false
 
     private val _agentState = MutableStateFlow(AgentState.IDLE)
     val agentState: StateFlow<AgentState> = _agentState.asStateFlow()
@@ -46,6 +63,9 @@ class VoiceManager(
 
     private val _language = MutableStateFlow(VoiceLanguage.HINDI)
     val language: StateFlow<VoiceLanguage> = _language.asStateFlow()
+
+    private val _settings = MutableStateFlow(VoiceSettingsStore.load(context.applicationContext))
+    val settings: StateFlow<VoiceSettings> = _settings.asStateFlow()
 
     init {
         tts = TextToSpeech(context.applicationContext, this)
@@ -76,6 +96,37 @@ class VoiceManager(
         }
     }
 
+    fun updateSettings(newSettings: VoiceSettings) {
+        VoiceSettingsStore.save(context.applicationContext, newSettings)
+        _settings.value = VoiceSettingsStore.load(context.applicationContext)
+    }
+
+    fun activeSttLabel(): String {
+        val s = _settings.value
+        return when {
+            s.sttMode == SttEngineMode.NATIVE -> "Native STT"
+            s.groqApiKey.isNotBlank() -> "Groq Whisper v3 Turbo"
+            else -> "Native STT"
+        }
+    }
+
+    fun activeTtsLabel(): String {
+        val s = _settings.value
+        return when {
+            s.ttsMode == TtsEngineMode.NATIVE -> "Native TTS"
+            s.ttsMode == TtsEngineMode.ELEVENLABS && s.elevenLabsApiKey.isNotBlank() -> "ElevenLabs HD"
+            s.ttsMode == TtsEngineMode.OPENAI_HD && s.openAiApiKey.isNotBlank() -> "OpenAI HD"
+            s.ttsMode == TtsEngineMode.AUTO && s.elevenLabsApiKey.isNotBlank() -> "ElevenLabs HD"
+            s.ttsMode == TtsEngineMode.AUTO && s.openAiApiKey.isNotBlank() -> "OpenAI HD"
+            else -> "Native TTS"
+        }
+    }
+
+    private fun shouldUseGroqStt(): Boolean {
+        val s = _settings.value
+        return s.sttMode != SttEngineMode.NATIVE && s.groqApiKey.isNotBlank()
+    }
+
     private fun applyTtsLanguage(lang: VoiceLanguage) {
         val locale = Locale.forLanguageTag(lang.tag)
         val result = tts?.setLanguage(locale)
@@ -99,13 +150,94 @@ class VoiceManager(
     }
 
     fun startListening() {
+        stopSpeaking()
+        if (shouldUseGroqStt()) {
+            startProRecording()
+        } else {
+            startNativeListening()
+        }
+    }
+
+    fun stopListening() {
+        if (isProRecording) {
+            stopProRecordingAndTranscribe()
+        } else {
+            mainHandler.post {
+                speechRecognizer?.stopListening()
+                if (_agentState.value == AgentState.LISTENING) {
+                    _agentState.value = AgentState.IDLE
+                }
+                _rmsLevel.value = 0f
+            }
+        }
+    }
+
+    private fun startProRecording() {
+        try {
+            proRecorder.startRecording()
+            isProRecording = true
+            _agentState.value = AgentState.LISTENING
+            _partialTranscript.value = "Pro Mic सुन रहा है — बोलकर फिर माइक दबाएँ"
+            amplitudeJob?.cancel()
+            amplitudeJob = scope.launch {
+                val startedAt = System.currentTimeMillis()
+                while (isActive && isProRecording) {
+                    _rmsLevel.value = proRecorder.getNormalizedAmplitude()
+                    if (System.currentTimeMillis() - startedAt > 15000L) {
+                        stopProRecordingAndTranscribe()
+                        break
+                    }
+                    delay(65)
+                }
+            }
+        } catch (e: Exception) {
+            isProRecording = false
+            _agentState.value = AgentState.IDLE
+            onVoiceError("Pro Mic शुरू नहीं हो सका: ${e.localizedMessage}")
+        }
+    }
+
+    private fun stopProRecordingAndTranscribe() {
+        isProRecording = false
+        amplitudeJob?.cancel()
+        _rmsLevel.value = 0f
+        _partialTranscript.value = ""
+
+        val audioFile = proRecorder.stopAndGetFile()
+        if (audioFile == null) {
+            _agentState.value = AgentState.IDLE
+            onVoiceError("कोई आवाज़ रिकॉर्ड नहीं हुई।")
+            return
+        }
+
+        val apiKey = _settings.value.groqApiKey
+        val langTag = _language.value.tag
+        _agentState.value = AgentState.THINKING
+
+        scope.launch {
+            val result = ProVoiceClients.transcribeWithGroqWhisper(audioFile, apiKey, langTag)
+            runCatching { audioFile.delete() }
+            result.onSuccess { transcript ->
+                if (transcript.isNotBlank()) {
+                    onTranscriptReady(transcript)
+                } else {
+                    _agentState.value = AgentState.IDLE
+                    onVoiceError("आवाज़ साफ़ समझ नहीं आई, कृपया फिर से बोलें।")
+                }
+            }.onFailure { err ->
+                _agentState.value = AgentState.IDLE
+                onVoiceError(err.localizedMessage ?: "Groq STT त्रुटि।")
+            }
+        }
+    }
+
+    private fun startNativeListening() {
         mainHandler.post {
             if (!SpeechRecognizer.isRecognitionAvailable(context)) {
                 onVoiceError("इस फ़ोन में Speech Recognition उपलब्ध नहीं है।")
                 return@post
             }
 
-            stopSpeaking()
             _partialTranscript.value = ""
             _rmsLevel.value = 0f
 
@@ -130,18 +262,92 @@ class VoiceManager(
         }
     }
 
-    fun stopListening() {
+    fun speak(text: String) {
+        if (_isMuted.value || text.isBlank()) return
+        val s = _settings.value
+
+        val useEleven = (s.ttsMode == TtsEngineMode.ELEVENLABS || s.ttsMode == TtsEngineMode.AUTO) &&
+            s.elevenLabsApiKey.isNotBlank()
+        val useOpenAi = !useEleven &&
+            (s.ttsMode == TtsEngineMode.OPENAI_HD || s.ttsMode == TtsEngineMode.AUTO) &&
+            s.openAiApiKey.isNotBlank()
+
+        if (useEleven) {
+            scope.launch {
+                _agentState.value = AgentState.SPEAKING
+                val res = ProVoiceClients.synthesizeWithElevenLabs(
+                    context = context.applicationContext,
+                    text = text,
+                    apiKey = s.elevenLabsApiKey,
+                    voiceId = s.elevenLabsVoiceId
+                )
+                res.onSuccess { file ->
+                    playAudioFile(file)
+                }.onFailure { err ->
+                    onVoiceError("ElevenLabs Fallback → Native TTS (${err.localizedMessage})")
+                    speakNative(text)
+                }
+            }
+            return
+        }
+
+        if (useOpenAi) {
+            scope.launch {
+                _agentState.value = AgentState.SPEAKING
+                val res = ProVoiceClients.synthesizeWithOpenAi(
+                    context = context.applicationContext,
+                    text = text,
+                    apiKey = s.openAiApiKey
+                )
+                res.onSuccess { file ->
+                    playAudioFile(file)
+                }.onFailure { err ->
+                    onVoiceError("OpenAI TTS Fallback → Native TTS (${err.localizedMessage})")
+                    speakNative(text)
+                }
+            }
+            return
+        }
+
+        speakNative(text)
+    }
+
+    private fun playAudioFile(file: File) {
         mainHandler.post {
-            speechRecognizer?.stopListening()
-            if (_agentState.value == AgentState.LISTENING) {
+            runCatching {
+                mediaPlayer?.release()
+                mediaPlayer = MediaPlayer().apply {
+                    setDataSource(file.absolutePath)
+                    setOnCompletionListener {
+                        it.release()
+                        mediaPlayer = null
+                        runCatching { file.delete() }
+                        if (_agentState.value == AgentState.SPEAKING) {
+                            _agentState.value = AgentState.IDLE
+                        }
+                    }
+                    setOnErrorListener { mp, _, _ ->
+                        mp.release()
+                        mediaPlayer = null
+                        runCatching { file.delete() }
+                        _agentState.value = AgentState.IDLE
+                        true
+                    }
+                    prepare()
+                    start()
+                    _agentState.value = AgentState.SPEAKING
+                }
+            }.onFailure {
                 _agentState.value = AgentState.IDLE
             }
-            _rmsLevel.value = 0f
         }
     }
 
-    fun speak(text: String) {
-        if (_isMuted.value || !ttsReady || text.isBlank()) return
+    private fun speakNative(text: String) {
+        if (!ttsReady) {
+            _agentState.value = AgentState.IDLE
+            return
+        }
         mainHandler.post {
             val utteranceId = UUID.randomUUID().toString()
             tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
@@ -151,6 +357,11 @@ class VoiceManager(
     fun stopSpeaking() {
         mainHandler.post {
             tts?.stop()
+            runCatching {
+                mediaPlayer?.stop()
+                mediaPlayer?.release()
+            }
+            mediaPlayer = null
             if (_agentState.value == AgentState.SPEAKING) {
                 _agentState.value = AgentState.IDLE
             }
@@ -223,12 +434,16 @@ class VoiceManager(
     }
 
     fun destroy() {
+        amplitudeJob?.cancel()
+        scope.cancel()
         mainHandler.post {
             speechRecognizer?.destroy()
             speechRecognizer = null
             tts?.stop()
             tts?.shutdown()
             tts = null
+            runCatching { mediaPlayer?.release() }
+            mediaPlayer = null
         }
     }
 }

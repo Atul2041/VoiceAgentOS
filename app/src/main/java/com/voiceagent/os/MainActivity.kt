@@ -62,6 +62,8 @@ class MainActivity : ComponentActivity() {
                 val rmsLevel by voiceManager.rmsLevel.collectAsState()
                 val isMuted by voiceManager.isMuted.collectAsState()
                 val language by voiceManager.language.collectAsState()
+                val voiceSettings by voiceManager.settings.collectAsState()
+                val activeEngineLabel = "${voiceManager.activeSttLabel()} • ${voiceManager.activeTtsLabel()}"
 
                 var permissionSnapshot by remember {
                     mutableStateOf(PermissionManager.getSnapshot(this))
@@ -103,6 +105,8 @@ class MainActivity : ComponentActivity() {
                     rmsLevel = rmsLevel,
                     isMuted = isMuted,
                     language = language,
+                    activeEngineLabel = activeEngineLabel,
+                    voiceSettings = voiceSettings,
                     logs = logs,
                     permissionSnapshot = permissionSnapshot,
                     onOrbClick = {
@@ -136,6 +140,14 @@ class MainActivity : ComponentActivity() {
                     },
                     onSendCommand = { text ->
                         handleUserCommand(text)
+                    },
+                    onSaveVoiceSettings = { newSettings ->
+                        voiceManager.updateSettings(newSettings)
+                        val summary = "${voiceManager.activeSttLabel()} • ${voiceManager.activeTtsLabel()}"
+                        appendLog("System", "Pro Voice सेटिंग्स सेव हुईं: $summary")
+                    },
+                    onTestProVoice = {
+                        voiceManager.speak("नमस्ते भाई! VoiceAgent OS का प्रोफ़ेशनल वॉइस इंजन अब पूरी तरह तैयार है।")
                     },
                     onRequestPermissions = { permissions ->
                         permissionLauncher.launch(permissions.toTypedArray())

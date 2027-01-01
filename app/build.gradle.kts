@@ -12,8 +12,8 @@ android {
         applicationId = "com.voiceagent.os"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.2.0-phase2"
+        versionCode = 4
+        versionName = "0.3.0-pro-voice"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -76,6 +76,8 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
+
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
