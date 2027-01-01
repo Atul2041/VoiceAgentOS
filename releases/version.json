@@ -1,6 +1,6 @@
 {
-  "versionCode": 31,
-  "versionName": "3.3.0",
-  "apkUrl": "https://github.com/Atul2041/VoiceAgentOS/raw/main/releases/AURA-AI-v3.3.0.apk",
-  "notes": "Workflow A License Automation: Auto-Fetch License directly from GitHub (zero copy-paste), remote revoke check, and 1-click GitHub Actions license issuer (.github/workflows/issue-license.yml)."
+  "versionCode": 32,
+  "versionName": "3.4.0",
+  "apkUrl": "https://github.com/Atul2041/VoiceAgentOS/raw/main/releases/AURA-AI-v3.4.0.apk",
+  "notes": "Aura AI Wallet 120s Encrypted QR Payment Door: every request generates a fresh one-time ECIES P-256 + AES-256-GCM QR code with zero personal bank/UPI/phone details in the APK, live 120s countdown, GitHub auto-poll every 10s, and hard expiry after 120s."
 }
