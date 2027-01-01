@@ -11,9 +11,9 @@ DODO_ENV = "test"
 #   PRO-30D  -> $5 USD   (1 Month, 1 Device)
 #   PRO-1Y   -> $50 USD  (1 Year, 1 Device)
 #   LIFETIME -> $500 USD (Lifetime, 1 Device)
-DODO_PRODUCT_PRO_30D = "pdt_REPLACE_30D"
-DODO_PRODUCT_PRO_1Y = "pdt_REPLACE_1Y"
-DODO_PRODUCT_LIFETIME = "pdt_REPLACE_LIFETIME"
+DODO_PRODUCT_PRO_30D = "pdt_0NvNfS5T0SCcX7Ir1DngG"
+DODO_PRODUCT_PRO_1Y = "pdt_0NvNfjYzjzfI9hkbJ9jbP"
+DODO_PRODUCT_LIFETIME = "pdt_0NvNg3KgY2NOUEazUHtq4"
 
 GITHUB_REPO = "Atul2041/VoiceAgentOS"
 GITHUB_WORKFLOW_FILE = "issue-license.yml"
