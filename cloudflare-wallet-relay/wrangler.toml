@@ -9,7 +9,7 @@ DODO_ENV = "test"
 # Single-device Product IDs copied from Dodo Payments Dashboard -> Products
 # Prices are enforced strictly by Dodo Payments (NEVER by the Android APK):
 #   PRO-30D  -> $5 USD   (1 Month, 1 Device)
-#   PRO-1Y   -> confirm USD price in Dodo Dashboard (1 Year, 1 Device)
+#   PRO-1Y   -> $50 USD  (1 Year, 1 Device)
 #   LIFETIME -> $500 USD (Lifetime, 1 Device)
 DODO_PRODUCT_PRO_30D = "pdt_REPLACE_30D"
 DODO_PRODUCT_PRO_1Y = "pdt_REPLACE_1Y"

@@ -8,7 +8,7 @@
 1. [Dodo Payments](https://dodopayments.com/) पर **Individual Account** खोलें (Oman या India बैंक के साथ KYC पूरा करें — कोई कंपनी रजिस्ट्रेशन ज़रूरी नहीं है, बैंक अकाउंट आपके KYC नाम से होना चाहिए)।
 2. **Products → Create Product** में जाकर 3 **One-Time Payment** प्रोडक्ट बनाएँ:
    - **AURA Pro — 30 Days (1 Device):** `\$5.00 USD` → Product ID कॉपी करें (`pdt_...`)
-   - **AURA Pro — 1 Year (1 Device):** *(जो USD कीमत आप तय करें)* → Product ID कॉपी करें (`pdt_...`)
+   - **AURA Pro — 1 Year (1 Device):** `\$50.00 USD` → Product ID कॉपी करें (`pdt_...`)
    - **AURA Lifetime (1 Device):** `\$500.00 USD` → Product ID कॉपी करें (`pdt_...`)
 3. **Developer → API Keys** से एक API Key बनाएँ (पहले Test Mode में टेस्ट करें, फिर Live Mode)।
 4. तीनों `pdt_...` IDs को [wrangler.toml](wrangler.toml) में पेस्ट करें।
