@@ -2,6 +2,7 @@ package com.voiceagent.os.ui.screens
 
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.net.Uri
 import android.webkit.ConsoleMessage
 import android.webkit.WebChromeClient
 import android.webkit.WebView
@@ -50,6 +51,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -64,14 +66,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.voiceagent.os.core.agent.AuraCodeAgent
 import com.voiceagent.os.core.agent.AuraSelfBrain
+import com.voiceagent.os.core.cloud.GitHubApkBuilder
 import com.voiceagent.os.core.studio.AppStudioManager
 import com.voiceagent.os.core.studio.GeneratedApp
 import com.voiceagent.os.core.termux.TermuxBridge
@@ -98,7 +104,8 @@ fun AppStudioTab(
         AuraSelfBrain.ensureLoaded(context)
     }
 
-    var studioSubTab by remember { mutableIntStateOf(0) } // 0=Code, 1=Termux, 2=Brain
+    var studioSubTab by remember { mutableIntStateOf(0) } // 0=Code, 1=Termux, 2=Brain, 3=Cloud APK
+    var cloudTargetSlug by remember { mutableStateOf("") }
     var editingSlug by remember { mutableStateOf("") }
     var editingTitle by remember { mutableStateOf("") }
     var selectedStack by remember { mutableStateOf("web") }
@@ -221,19 +228,20 @@ fun AppStudioTab(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                             )
                         }
-                        // Termux Export & Run Bar for Python / Java / Kotlin / Web
+                        // Termux Export & Run + Cloud APK Bar
                         Row(
                             modifier = Modifier.fillMaxWidth().background(Color(0xFF0C1526)).padding(8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             OutlinedButton(
                                 onClick = {
                                     val res = TermuxBridge.exportProjectToDownloads(context, activeApp.id, activeApp.projectType)
                                     actionStatus = res.getOrElse { "Export error: ${it.localizedMessage}" }
                                 },
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
                             ) {
-                                Text("Export Downloads", fontSize = 11.sp)
+                                Text("Export", fontSize = 11.sp, maxLines = 1)
                             }
                             Button(
                                 onClick = {
@@ -242,11 +250,28 @@ fun AppStudioTab(
                                     val res = TermuxBridge.runCommand(context, cmd)
                                     actionStatus = res.getOrElse { it.localizedMessage ?: "Termux खोलें" }
                                 },
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
                             ) {
-                                Icon(Icons.Default.Terminal, contentDescription = null, modifier = Modifier.size(14.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Run Termux", fontSize = 11.sp)
+                                Icon(Icons.Default.Terminal, contentDescription = null, modifier = Modifier.size(13.dp))
+                                Spacer(modifier = Modifier.width(3.dp))
+                                Text("Termux", fontSize = 11.sp, maxLines = 1)
+                            }
+                            if (!isWeb) {
+                                Button(
+                                    onClick = {
+                                        cloudTargetSlug = activeApp.id
+                                        studioSubTab = 3
+                                        onCloseActiveApp()
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0EA5E9)),
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
+                                ) {
+                                    Icon(Icons.Default.Build, contentDescription = null, modifier = Modifier.size(13.dp))
+                                    Spacer(modifier = Modifier.width(3.dp))
+                                    Text("Cloud APK", fontSize = 10.sp, maxLines = 1)
+                                }
                             }
                         }
                     }
@@ -329,34 +354,49 @@ fun AppStudioTab(
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        // Studio Sub-Tabs: AURA Code | Termux Kit | Self-Brain
-        Row(
+        // Studio Sub-Tabs: Code | Cloud APK | Termux | Brain
+        LazyRow(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            FilterChip(
-                selected = studioSubTab == 0,
-                onClick = { studioSubTab = 0 },
-                label = { Text("AURA Code", fontSize = 11.sp) },
-                modifier = Modifier.weight(1f)
-            )
-            FilterChip(
-                selected = studioSubTab == 1,
-                onClick = { studioSubTab = 1 },
-                label = { Text("Termux Kit", fontSize = 11.sp) },
-                modifier = Modifier.weight(1f)
-            )
-            FilterChip(
-                selected = studioSubTab == 2,
-                onClick = { studioSubTab = 2 },
-                label = { Text("Self-Brain", fontSize = 11.sp) },
-                modifier = Modifier.weight(1f)
-            )
+            item {
+                FilterChip(
+                    selected = studioSubTab == 0,
+                    onClick = { studioSubTab = 0 },
+                    label = { Text("AURA Code", fontSize = 11.sp) }
+                )
+            }
+            item {
+                FilterChip(
+                    selected = studioSubTab == 3,
+                    onClick = { studioSubTab = 3 },
+                    label = { Text("Cloud APK", fontSize = 11.sp) }
+                )
+            }
+            item {
+                FilterChip(
+                    selected = studioSubTab == 1,
+                    onClick = { studioSubTab = 1 },
+                    label = { Text("Termux Kit", fontSize = 11.sp) }
+                )
+            }
+            item {
+                FilterChip(
+                    selected = studioSubTab == 2,
+                    onClick = { studioSubTab = 2 },
+                    label = { Text("Self-Brain", fontSize = 11.sp) }
+                )
+            }
         }
 
         when (studioSubTab) {
             1 -> TermuxKitPanel(modifier = Modifier.weight(1f))
             2 -> SelfBrainPanel(modifier = Modifier.weight(1f))
+            3 -> CloudApkPanel(
+                modifier = Modifier.weight(1f),
+                apps = apps,
+                initialSlug = cloudTargetSlug
+            )
             else -> LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -833,3 +873,286 @@ private fun SelfBrainPanel(modifier: Modifier = Modifier) {
         }
     }
 }
+
+@Composable
+private fun CloudApkPanel(
+    modifier: Modifier = Modifier,
+    apps: List<GeneratedApp>,
+    initialSlug: String
+) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val scope = rememberCoroutineScope()
+    val buildState by GitHubApkBuilder.state.collectAsState()
+
+    val initialSettings = remember { VoiceSettingsStore.load(context) }
+    var ghToken by remember { mutableStateOf(initialSettings.githubToken) }
+    var ghRepo by remember { mutableStateOf(initialSettings.githubRepo) }
+    var ghPrivate by remember { mutableStateOf(initialSettings.githubRepoPrivate) }
+    var infoMsg by remember { mutableStateOf("") }
+
+    val androidCandidates = remember(apps) {
+        apps.filter { it.projectType == "kotlin_android" || it.projectType == "kotlin" || it.projectType == "java" }
+            .ifEmpty { apps }
+    }
+    var selectedSlug by remember(initialSlug, androidCandidates) {
+        mutableStateOf(
+            initialSlug.takeIf { it.isNotBlank() }
+                ?: androidCandidates.firstOrNull()?.id
+                ?: ""
+        )
+    }
+
+    LazyColumn(
+        modifier = modifier.fillMaxWidth().padding(horizontal = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(vertical = 8.dp)
+    ) {
+        // Setup Card
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF0A111F)),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, Color(0xFF0EA5E9).copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text(
+                        text = "GitHub Actions Cloud APK Builder",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF38BDF8)
+                    )
+                    Text(
+                        text = "बिना PC के Kotlin/Android प्रोजेक्ट सीधे GitHub पर .apk में बिल्ड करें। Classic Token में 'repo' + 'workflow' स्कोप चालू करें।",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = ghToken,
+                        onValueChange = { ghToken = it },
+                        label = { Text("GitHub Personal Access Token (ghp_...)") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = ghRepo,
+                        onValueChange = { ghRepo = it },
+                        label = { Text("Builder Repo (खाली छोड़ने पर username/aura-generated-apps)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Private Repo रखें", fontSize = 12.sp)
+                        Switch(checked = ghPrivate, onCheckedChange = { ghPrivate = it })
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                val current = VoiceSettingsStore.load(context)
+                                VoiceSettingsStore.save(
+                                    context,
+                                    current.copy(
+                                        githubToken = ghToken.trim(),
+                                        githubRepo = ghRepo.trim(),
+                                        githubRepoPrivate = ghPrivate
+                                    )
+                                )
+                                infoMsg = "GitHub सेटिंग्स सेव हो गईं।"
+                            },
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                        ) { Text("Save", fontSize = 11.sp) }
+                        Button(
+                            onClick = {
+                                val current = VoiceSettingsStore.load(context)
+                                VoiceSettingsStore.save(
+                                    context,
+                                    current.copy(
+                                        githubToken = ghToken.trim(),
+                                        githubRepo = ghRepo.trim(),
+                                        githubRepoPrivate = ghPrivate
+                                    )
+                                )
+                                scope.launch {
+                                    val res = GitHubApkBuilder.setupBuilderRepo(context)
+                                    infoMsg = res.getOrElse { it.localizedMessage ?: "Setup error" }
+                                    ghRepo = VoiceSettingsStore.load(context).githubRepo
+                                }
+                            },
+                            enabled = !buildState.active,
+                            modifier = Modifier.weight(1.5f),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                        ) { Text("Setup Repo + Workflow", fontSize = 11.sp, maxLines = 1) }
+                    }
+                    TextButton(
+                        onClick = {
+                            clipboard.setText(AnnotatedString(GitHubApkBuilder.WORKFLOW_YAML))
+                            infoMsg = "Workflow YAML कॉपी हो गया (.github/workflows/aura-apk-builder.yml)।"
+                        }
+                    ) { Text("Copy Workflow YAML (मैन्युअल विकल्प)", fontSize = 11.sp) }
+                    if (infoMsg.isNotBlank()) {
+                        Text(infoMsg, fontSize = 11.sp, color = Color(0xFF34D399))
+                    }
+                }
+            }
+        }
+
+        // Build Project Card
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text(
+                        text = "प्रोजेक्ट चुनें और APK बिल्ड करें",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    if (androidCandidates.isEmpty()) {
+                        Text(
+                            text = "पहले 'AURA Code' में जाकर 'Android Kotlin' चुनें और कोई ऐप बनाएं।",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(androidCandidates, key = { it.id }) { app ->
+                                FilterChip(
+                                    selected = selectedSlug == app.id,
+                                    onClick = { selectedSlug = app.id },
+                                    label = { Text("${app.title} (${app.projectType})", fontSize = 11.sp) }
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Button(
+                            onClick = {
+                                val current = VoiceSettingsStore.load(context)
+                                VoiceSettingsStore.save(
+                                    context,
+                                    current.copy(
+                                        githubToken = ghToken.trim(),
+                                        githubRepo = ghRepo.trim(),
+                                        githubRepoPrivate = ghPrivate
+                                    )
+                                )
+                                val app = androidCandidates.firstOrNull { it.id == selectedSlug }
+                                if (app != null) {
+                                    scope.launch {
+                                        val res = GitHubApkBuilder.pushAndBuildApk(context, app.id, app.title, pollUntilDone = true)
+                                        infoMsg = res.getOrElse { it.localizedMessage ?: "Build failed" }
+                                    }
+                                }
+                            },
+                            enabled = !buildState.active && selectedSlug.isNotBlank(),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0EA5E9)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            if (buildState.active) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Cloud में APK बन रहा है...")
+                            } else {
+                                Icon(Icons.Default.Build, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Build APK on GitHub")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Live Build Status & Download Card
+        item {
+            val stColor = when (buildState.status) {
+                "SUCCESS" -> Color(0xFF34D399)
+                "FAILED" -> Color(0xFFF87171)
+                "QUEUED", "IN_PROGRESS", "PUSHING", "PREPARING" -> Color(0xFFFBBF24)
+                else -> Color(0xFF94A3B8)
+            }
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF080F1E)),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, stColor.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Status: ${buildState.status}",
+                            fontWeight = FontWeight.Bold,
+                            color = stColor,
+                            fontSize = 13.sp
+                        )
+                        TextButton(onClick = {
+                            scope.launch {
+                                val res = GitHubApkBuilder.checkLatestBuildStatus(context, selectedSlug)
+                                if (res.isFailure) infoMsg = res.exceptionOrNull()?.localizedMessage ?: "Status error"
+                            }
+                        }) { Text("Refresh Status", fontSize = 11.sp) }
+                    }
+                    Text(buildState.message, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
+                    if (buildState.logs.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Surface(color = Color(0xFF030712), shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.padding(8.dp)) {
+                                buildState.logs.takeLast(8).forEach { line ->
+                                    Text(line, fontFamily = FontFamily.Monospace, fontSize = 10.sp, color = Color(0xFFCBD5E1))
+                                }
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (buildState.runUrl.isNotBlank()) {
+                            OutlinedButton(
+                                onClick = {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_VIEW, Uri.parse(buildState.runUrl))
+                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        )
+                                    }
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Open Run", fontSize = 11.sp) }
+                        }
+                        if (buildState.directApkUrl.isNotBlank() || buildState.artifactApiUrl.isNotBlank()) {
+                            Button(
+                                onClick = {
+                                    scope.launch {
+                                        val res = GitHubApkBuilder.downloadBuiltApk(context)
+                                        infoMsg = res.getOrElse { "Download error: ${it.localizedMessage}" }
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981)),
+                                modifier = Modifier.weight(1.2f)
+                            ) { Text("Download APK", fontSize = 11.sp) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+

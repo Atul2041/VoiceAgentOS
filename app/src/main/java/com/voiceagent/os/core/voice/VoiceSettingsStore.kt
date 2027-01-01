@@ -57,7 +57,10 @@ data class VoiceSettings(
     val personalityId: String = "professional",
     val autoReplyEnabled: Boolean = false,
     val autoReplyMessage: String = "मैं अभी व्यस्त हूँ — AURA AI ने आपका मैसेज नोट कर लिया है। जल्दी जवाब दूँगा।",
-    val callAnnouncerEnabled: Boolean = false
+    val callAnnouncerEnabled: Boolean = false,
+    val githubToken: String = "",
+    val githubRepo: String = "",
+    val githubRepoPrivate: Boolean = false
 )
 
 object VoiceSettingsStore {
@@ -90,6 +93,9 @@ object VoiceSettingsStore {
     private const val KEY_AUTO_REPLY = "whatsapp_auto_reply_enabled"
     private const val KEY_AUTO_REPLY_MSG = "whatsapp_auto_reply_msg"
     private const val KEY_CALL_ANNOUNCER = "call_announcer_enabled"
+    private const val KEY_GH_TOKEN = "github_builder_token"
+    private const val KEY_GH_REPO = "github_builder_repo"
+    private const val KEY_GH_PRIVATE = "github_builder_private"
 
     fun load(context: Context): VoiceSettings {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -130,7 +136,10 @@ object VoiceSettingsStore {
                 KEY_AUTO_REPLY_MSG,
                 "मैं अभी व्यस्त हूँ — AURA AI ने आपका मैसेज नोट कर लिया है। जल्दी जवाब दूँगा।"
             ) ?: "मैं अभी व्यस्त हूँ — AURA AI ने आपका मैसेज नोट कर लिया है। जल्दी जवाब दूँगा।",
-            callAnnouncerEnabled = prefs.getBoolean(KEY_CALL_ANNOUNCER, false)
+            callAnnouncerEnabled = prefs.getBoolean(KEY_CALL_ANNOUNCER, false),
+            githubToken = prefs.getString(KEY_GH_TOKEN, "") ?: "",
+            githubRepo = prefs.getString(KEY_GH_REPO, "") ?: "",
+            githubRepoPrivate = prefs.getBoolean(KEY_GH_PRIVATE, false)
         )
     }
 
@@ -167,6 +176,9 @@ object VoiceSettingsStore {
             .putBoolean(KEY_AUTO_REPLY, settings.autoReplyEnabled)
             .putString(KEY_AUTO_REPLY_MSG, settings.autoReplyMessage.trim())
             .putBoolean(KEY_CALL_ANNOUNCER, settings.callAnnouncerEnabled)
+            .putString(KEY_GH_TOKEN, settings.githubToken.trim())
+            .putString(KEY_GH_REPO, settings.githubRepo.trim())
+            .putBoolean(KEY_GH_PRIVATE, settings.githubRepoPrivate)
             .apply()
     }
 }

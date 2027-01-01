@@ -138,7 +138,7 @@ object AuraSelfBrain {
             name = "Kotlin Jetpack Compose Android Project",
             language = "kotlin",
             version = 1,
-            instructions = "Generate complete Gradle Kotlin DSL skeleton: settings.gradle.kts, build.gradle.kts, app/build.gradle.kts, AndroidManifest.xml, MainActivity.kt (Compose Material 3 dark theme), strings.xml, and README.md.",
+            instructions = "Generate complete Gradle Kotlin DSL project ready for GitHub Actions Cloud APK Builder: settings.gradle.kts, build.gradle.kts (AGP 8.5.2, Kotlin 2.0.21, org.jetbrains.kotlin.plugin.compose 2.0.21), gradle.properties (android.useAndroidX=true), app/build.gradle.kts (compileSdk=35, minSdk=26, targetSdk=35, Compose BOM 2024.10.00 + Material 3), app/src/main/AndroidManifest.xml, app/src/main/res/values/strings.xml & themes.xml, app/src/main/java/com/aura/app/MainActivity.kt.",
             date = today()
         ),
         CodingSkill(

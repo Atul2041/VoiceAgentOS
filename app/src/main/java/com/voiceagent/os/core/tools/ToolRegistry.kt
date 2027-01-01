@@ -270,6 +270,10 @@ object ToolRegistry {
         register(GetQuantumBrainStatusTool())
         register(RunBrainSelfHealTool())
         register(QuantumAnnealDecisionTool())
+        // GitHub Actions Cloud APK Builder (127 tools total)
+        register(GitHubSetupBuilderRepoTool())
+        register(GitHubBuildApkTool())
+        register(GitHubCheckApkStatusTool())
     }
 
     fun registerAppStudioCallbacks(
