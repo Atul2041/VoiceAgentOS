@@ -194,11 +194,19 @@ object ToolRegistry {
         register(OpenRecentsTool())
         register(OpenNotificationsPanelTool())
         register(TakeScreenshotTool())
+        // Phase 6 Advanced AI, Overlay, Notifications, Routines & Sensors
+        register(ToggleFloatingOrbTool())
+        register(ReadNotificationsTool())
+        register(RunRoutineTool())
+        register(ReadDeviceSensorsTool())
+        register(TorchSosTool())
+        register(CalculateMathTool())
     }
 
     fun registerAppStudioCallbacks(onOpenStudio: () -> Unit) {
         register(BuildMiniAppTool(onAppBuilt = onOpenStudio))
         register(OpenGeneratedAppTool(onAppOpened = onOpenStudio))
+        register(GenerateQrCodeTool(onOpenStudio = onOpenStudio))
     }
 
     fun register(tool: AgentTool) {

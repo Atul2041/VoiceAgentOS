@@ -243,6 +243,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra("start_listening", false)) {
+            voiceManager.startListening()
+        }
+    }
+
     override fun onDestroy() {
         voiceManager.destroy()
         super.onDestroy()

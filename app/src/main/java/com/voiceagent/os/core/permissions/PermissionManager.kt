@@ -62,11 +62,15 @@ enum class SpecialPermission(
 ) {
     OVERLAY(
         title = "Floating Overlay (स्क्रीन के ऊपर)",
-        description = "किसी भी ऐप के ऊपर Voice Orb दिखाने के लिए"
+        description = "किसी भी ऐप के ऊपर AURA बबल दिखाने के लिए"
     ),
     ACCESSIBILITY(
         title = "Accessibility Service (ऑटोमेशन)",
         description = "स्क्रीन पढ़ने और दूसरे ऐप्स में ऑटोमेशन करने के लिए"
+    ),
+    NOTIFICATION_LISTENER(
+        title = "Notification Reader (नोटिफिकेशन)",
+        description = "नए मैसेज और अलर्ट पढ़कर सुनाने के लिए"
     )
 }
 
@@ -91,6 +95,7 @@ object PermissionManager {
         when (special) {
             SpecialPermission.OVERLAY -> Settings.canDrawOverlays(context)
             SpecialPermission.ACCESSIBILITY -> isAccessibilityEnabled(context)
+            SpecialPermission.NOTIFICATION_LISTENER -> isNotificationListenerEnabled(context)
         }
 
     fun getSnapshot(context: Context): PermissionSnapshot {
@@ -113,6 +118,7 @@ object PermissionManager {
                 Uri.parse("package:${context.packageName}")
             )
             SpecialPermission.ACCESSIBILITY -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+            SpecialPermission.NOTIFICATION_LISTENER -> Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
         }.apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
@@ -128,5 +134,16 @@ object PermissionManager {
             Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
         ) ?: return false
         return enabledServices.contains(context.packageName)
+    }
+
+    private fun isNotificationListenerEnabled(context: Context): Boolean {
+        if (com.voiceagent.os.core.notifications.AuraNotificationListener.isConnected) {
+            return true
+        }
+        val flat = Settings.Secure.getString(
+            context.contentResolver,
+            "enabled_notification_listeners"
+        ) ?: return false
+        return flat.contains(context.packageName)
     }
 }

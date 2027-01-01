@@ -173,6 +173,30 @@ class AgentOrchestrator(
             lower.contains("volume") || lower.contains("वॉल्यूम") ->
                 "adjust_volume" to mapOf("direction" to "up")
 
+            lower.contains("floating") || lower.contains("बबल") || lower.contains("फ्लोटिंग") ->
+                "toggle_floating_orb" to mapOf("enable" to (!lower.contains("off") && !lower.contains("बंद")))
+
+            lower.contains("notification") || lower.contains("नोटिफिकेशन") ->
+                "read_notifications" to emptyMap()
+
+            lower.contains("morning") || lower.contains("सुबह") ->
+                "run_routine" to mapOf("routine" to "morning")
+
+            lower.contains("night") || lower.contains("sleep") || lower.contains("रात") ->
+                "run_routine" to mapOf("routine" to "night")
+
+            lower.contains("meeting") || lower.contains("मीटिंग") ->
+                "run_routine" to mapOf("routine" to "meeting")
+
+            lower.contains("driving") || lower.contains("ड्राइव") ->
+                "run_routine" to mapOf("routine" to "driving")
+
+            lower.contains("sensor") || lower.contains("सेंसर") ->
+                "read_device_sensors" to emptyMap()
+
+            lower.contains("sos") ->
+                "torch_sos" to emptyMap()
+
             lower.contains("youtube") || lower.contains("यूट्यूब") ->
                 "open_app" to mapOf("app_name" to "YouTube")
 

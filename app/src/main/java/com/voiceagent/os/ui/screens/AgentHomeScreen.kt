@@ -210,6 +210,18 @@ fun AgentHomeScreen(
                     icon = { Icon(Icons.Default.Tune, contentDescription = null) },
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
                 )
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                NavigationDrawerItem(
+                    label = { Text("Floating AURA बबल (ON/OFF)") },
+                    selected = false,
+                    onClick = {
+                        val isRunning = com.voiceagent.os.core.overlay.FloatingOverlayService.isRunning
+                        onRunTool("toggle_floating_orb", mapOf("enable" to !isRunning))
+                        scope.launch { drawerState.close() }
+                    },
+                    icon = { Icon(Icons.Default.GraphicEq, contentDescription = null) },
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
+                )
             }
         }
     ) {
