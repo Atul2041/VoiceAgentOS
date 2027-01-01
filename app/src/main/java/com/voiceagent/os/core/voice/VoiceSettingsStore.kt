@@ -38,7 +38,13 @@ data class VoiceSettings(
     val sttMode: SttEngineMode = SttEngineMode.AUTO,
     val ttsMode: TtsEngineMode = TtsEngineMode.AUTO,
     val llmMode: LlmProviderMode = LlmProviderMode.AUTO,
-    val autoStartOnBoot: Boolean = false
+    val autoStartOnBoot: Boolean = false,
+    val assistantName: String = "AURA AI",
+    val characterThemeId: String = "studio",
+    val personalityId: String = "professional",
+    val autoReplyEnabled: Boolean = false,
+    val autoReplyMessage: String = "मैं अभी व्यस्त हूँ — AURA AI ने आपका मैसेज नोट कर लिया है। जल्दी जवाब दूँगा।",
+    val callAnnouncerEnabled: Boolean = false
 )
 
 object VoiceSettingsStore {
@@ -56,6 +62,12 @@ object VoiceSettingsStore {
     private const val KEY_TTS_MODE = "tts_mode"
     private const val KEY_LLM_MODE = "llm_mode"
     private const val KEY_BOOT_AUTO = "auto_start_on_boot"
+    private const val KEY_ASSISTANT_NAME = "assistant_name"
+    private const val KEY_CHARACTER_THEME = "character_theme_id"
+    private const val KEY_PERSONALITY = "personality_id"
+    private const val KEY_AUTO_REPLY = "whatsapp_auto_reply_enabled"
+    private const val KEY_AUTO_REPLY_MSG = "whatsapp_auto_reply_msg"
+    private const val KEY_CALL_ANNOUNCER = "call_announcer_enabled"
 
     fun load(context: Context): VoiceSettings {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -78,7 +90,16 @@ object VoiceSettingsStore {
             sttMode = runCatching { SttEngineMode.valueOf(sttName) }.getOrDefault(SttEngineMode.AUTO),
             ttsMode = runCatching { TtsEngineMode.valueOf(ttsName) }.getOrDefault(TtsEngineMode.AUTO),
             llmMode = runCatching { LlmProviderMode.valueOf(llmName) }.getOrDefault(LlmProviderMode.AUTO),
-            autoStartOnBoot = prefs.getBoolean(KEY_BOOT_AUTO, false)
+            autoStartOnBoot = prefs.getBoolean(KEY_BOOT_AUTO, false),
+            assistantName = prefs.getString(KEY_ASSISTANT_NAME, "AURA AI")?.ifBlank { "AURA AI" } ?: "AURA AI",
+            characterThemeId = prefs.getString(KEY_CHARACTER_THEME, "studio") ?: "studio",
+            personalityId = prefs.getString(KEY_PERSONALITY, "professional") ?: "professional",
+            autoReplyEnabled = prefs.getBoolean(KEY_AUTO_REPLY, false),
+            autoReplyMessage = prefs.getString(
+                KEY_AUTO_REPLY_MSG,
+                "मैं अभी व्यस्त हूँ — AURA AI ने आपका मैसेज नोट कर लिया है। जल्दी जवाब दूँगा।"
+            ) ?: "मैं अभी व्यस्त हूँ — AURA AI ने आपका मैसेज नोट कर लिया है। जल्दी जवाब दूँगा।",
+            callAnnouncerEnabled = prefs.getBoolean(KEY_CALL_ANNOUNCER, false)
         )
     }
 
@@ -100,6 +121,12 @@ object VoiceSettingsStore {
             .putString(KEY_TTS_MODE, settings.ttsMode.name)
             .putString(KEY_LLM_MODE, settings.llmMode.name)
             .putBoolean(KEY_BOOT_AUTO, settings.autoStartOnBoot)
+            .putString(KEY_ASSISTANT_NAME, settings.assistantName.trim().ifBlank { "AURA AI" })
+            .putString(KEY_CHARACTER_THEME, settings.characterThemeId.trim().ifBlank { "studio" })
+            .putString(KEY_PERSONALITY, settings.personalityId.trim().ifBlank { "professional" })
+            .putBoolean(KEY_AUTO_REPLY, settings.autoReplyEnabled)
+            .putString(KEY_AUTO_REPLY_MSG, settings.autoReplyMessage.trim())
+            .putBoolean(KEY_CALL_ANNOUNCER, settings.callAnnouncerEnabled)
             .apply()
     }
 }

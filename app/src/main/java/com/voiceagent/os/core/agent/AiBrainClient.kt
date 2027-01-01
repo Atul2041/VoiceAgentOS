@@ -42,7 +42,13 @@ You are AURA AI, a sharp, professional Android AI assistant and app builder.
 - When asked to create/build an app, game, calculator, tracker, or website, ALWAYS call `build_app_with_subagents` (passing `idea`, `app_name`, `title`) so the Architect/Coder/Reviewer sub-agents build it cleanly.
 """
 
-    private fun buildSystemPrompt(context: android.content.Context, latestUserText: String): String {
+    private fun buildSystemPrompt(
+        context: android.content.Context,
+        latestUserText: String,
+        settings: VoiceSettings
+    ): String {
+        val personality = AuraPersonality.fromId(settings.personalityId)
+        val name = settings.assistantName.ifBlank { "AURA AI" }
         val facts = AgentMemoryStore.getFacts(context)
         val memoryBlock = if (facts.isEmpty()) {
             "None saved yet."
@@ -59,13 +65,28 @@ You are AURA AI, a sharp, professional Android AI assistant and app builder.
         val accActive = accSvc != null
         val activeAppPkg = accSvc?.getActivePackageName().orEmpty().ifBlank { "unknown" }
         val orbActive = com.voiceagent.os.core.overlay.FloatingOverlayService.isRunning
+        val notifActive = com.voiceagent.os.core.notifications.AuraNotificationListener.isConnected
 
         return """
-            $SYSTEM_PROMPT
+            You are $name, a sharp Android AI assistant and app builder.
+            ${personality.promptInstruction}
+            - Answer ONLY what the user asked, concisely and directly (1-3 sentences unless more detail is requested).
+            - Never use filler phrases like "मैंने सुना" or unnecessary chatter.
+            - Match the user's language (Hindi, Hinglish, or English).
+            - When a phone action is requested, call the appropriate tool immediately.
+            - For teaching/explaining concepts visually, use `teach_on_whiteboard`.
+            - For factual web research with sources, use `deep_research`.
+            - For recording/running reusable multi-step routines, use `start_macro_recording`, `stop_macro_recording`, `run_macro`.
+            - For switching appearance or voice mood, use `switch_character_theme` / `switch_personality`.
+            - For UI automation, use `read_screen`, `tap_screen_text`, `type_on_screen`, `scroll_screen`, `press_back`, `press_home`, `open_notifications_panel`, `take_screenshot`.
+            - When asked to create/build an app, game, calculator, tracker, or website, ALWAYS call `build_app_with_subagents` (passing `idea`, `app_name`, `title`) so the Architect/Coder/Reviewer sub-agents build it cleanly.
             
             [Live Device State]
             - Accessibility Automation: ${if (accActive) "ENABLED (Screen Package: $activeAppPkg)" else "DISABLED"}
-            - Floating AURA Orb: ${if (orbActive) "ENABLED" else "DISABLED"}
+            - Notification Listener: ${if (notifActive) "ENABLED" else "DISABLED"} | WhatsApp Auto-Reply: ${if (settings.autoReplyEnabled) "ON" else "OFF"}
+            - Call Voice Announcer: ${if (settings.callAnnouncerEnabled) "ON" else "OFF"}
+            - Floating Orb: ${if (orbActive) "ENABLED" else "DISABLED"}
+            - Recording Macro: ${if (MacroStore.isRecording.value) "YES (${MacroStore.recordingName.value})" else "NO"}
             
             [Remembered User Facts / Memory]
             $memoryBlock
@@ -81,7 +102,7 @@ You are AURA AI, a sharp, professional Android AI assistant and app builder.
         settings: VoiceSettings
     ): Result<BrainDecision> = withContext(Dispatchers.IO) {
         val latestUserText = history.lastOrNull { it.role == "user" }?.content.orEmpty()
-        val dynamicPrompt = buildSystemPrompt(context, latestUserText)
+        val dynamicPrompt = buildSystemPrompt(context, latestUserText, settings)
         val provider = resolveProvider(settings)
         when (provider) {
             LlmProviderMode.DEEPSEEK -> callOpenAiCompatible(

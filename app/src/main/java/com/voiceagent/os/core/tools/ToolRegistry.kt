@@ -238,12 +238,23 @@ object ToolRegistry {
         register(RunPluginTool())
         register(ListPluginsTool())
         register(ExportCloudBackupTool())
+        // Maya AI Parity Expansion (104 tools total)
+        register(DeepResearchTool())
+        register(StartMacroRecordingTool())
+        register(StopMacroRecordingTool())
+        register(ListMacrosTool())
+        register(DeleteMacroTool())
+        register(GetActivityLogTool())
+        register(GetLiveNetworkSpeedTool())
     }
 
     fun registerAppStudioCallbacks(
         onProgress: (String) -> Unit = {},
         onLaunchCameraVision: (String) -> Unit = {},
-        onOpenStudio: () -> Unit
+        onOpenStudio: () -> Unit,
+        onOpenWhiteboard: () -> Unit = {},
+        onRunCommand: (String) -> Unit = {},
+        onSettingsChanged: (com.voiceagent.os.core.voice.VoiceSettings) -> Unit = {}
     ) {
         register(BuildAppWithSubAgentsTool(onProgress = onProgress, onAppBuilt = onOpenStudio))
         register(BuildMiniAppTool(onAppBuilt = onOpenStudio))
@@ -251,6 +262,12 @@ object ToolRegistry {
         register(GenerateQrCodeTool(onOpenStudio = onOpenStudio))
         register(GhostCreatorScriptTool(onOpenStudio = onOpenStudio))
         register(AnalyzeCameraTool(onLaunchCameraVision = onLaunchCameraVision))
+        register(TeachOnWhiteboardTool(onOpenWhiteboard = onOpenWhiteboard))
+        register(RunMacroTool(onRunCommand = onRunCommand))
+        register(ToggleWhatsAppAutoReplyTool(onSettingsChanged = onSettingsChanged))
+        register(ToggleCallAnnouncerTool(onSettingsChanged = onSettingsChanged))
+        register(SwitchCharacterThemeTool(onSettingsChanged = onSettingsChanged))
+        register(SwitchPersonalityTool(onSettingsChanged = onSettingsChanged))
     }
 
     fun register(tool: AgentTool) {

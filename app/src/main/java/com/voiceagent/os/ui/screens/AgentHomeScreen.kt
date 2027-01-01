@@ -28,7 +28,10 @@ import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PhotoCamera
@@ -51,6 +54,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -62,7 +68,9 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -77,7 +85,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.voiceagent.os.core.agent.AuraCharacterTheme
+import com.voiceagent.os.core.agent.AuraPersonality
 import com.voiceagent.os.core.agent.PendingConfirmation
+import com.voiceagent.os.core.agent.WhiteboardState
 import com.voiceagent.os.core.permissions.PermissionGroup
 import com.voiceagent.os.core.permissions.PermissionManager
 import com.voiceagent.os.core.permissions.PermissionSnapshot
@@ -92,6 +103,10 @@ import com.voiceagent.os.core.voice.TtsEngineMode
 import com.voiceagent.os.core.voice.VoiceLanguage
 import com.voiceagent.os.core.voice.VoiceSettings
 import com.voiceagent.os.ui.components.AuraCharacterView
+import com.voiceagent.os.ui.components.MayaAudioWaveform
+import com.voiceagent.os.ui.components.MayaHudBackground
+import com.voiceagent.os.ui.components.MayaHudTelemetryBar
+import com.voiceagent.os.ui.components.MayaServiceStatusStrip
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -129,11 +144,29 @@ fun AgentHomeScreen(
     onSaveVoiceSettings: (VoiceSettings) -> Unit,
     onTestProVoice: () -> Unit,
     onRequestPermissions: (List<String>) -> Unit,
-    onOpenSpecialPermission: (SpecialPermission) -> Unit
+    onOpenSpecialPermission: (SpecialPermission) -> Unit,
+    onSpeakLesson: (String) -> Unit = {}
 ) {
     var commandInput by remember { mutableStateOf("") }
+    var settingsSubTab by remember { mutableIntStateOf(0) }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    val whiteboardOpen by WhiteboardState.isOpen.collectAsState()
+    val characterTheme = remember(voiceSettings.characterThemeId) {
+        AuraCharacterTheme.fromId(voiceSettings.characterThemeId)
+    }
+    val personality = remember(voiceSettings.personalityId) {
+        AuraPersonality.fromId(voiceSettings.personalityId)
+    }
+    val assistantName = voiceSettings.assistantName.ifBlank { "AURA AI" }
+
+    if (whiteboardOpen) {
+        MayaWhiteboardOverlay(
+            onClose = { WhiteboardState.close() },
+            onSpeakLesson = onSpeakLesson
+        )
+        return
+    }
 
     if (pendingConfirmation != null) {
         AlertDialog(
@@ -161,14 +194,14 @@ fun AgentHomeScreen(
             ) {
                 Column(modifier = Modifier.padding(20.dp)) {
                     Text(
-                        text = "AURA AI",
+                        text = assistantName,
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.primary
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "${ToolRegistry.count()} टूल्स • ${permissionSnapshot.grantedCount}/${permissionSnapshot.totalCount} अनुमतियाँ",
+                        text = "${ToolRegistry.count()} टूल्स • ${characterTheme.label} • ${personality.label}",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -177,73 +210,81 @@ fun AgentHomeScreen(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 NavigationDrawerItem(
-                    label = { Text("AURA AI (मुख्य एजेंट)") },
+                    label = { Text("HUD (मुख्य कमांड सेंटर)") },
                     selected = selectedTab == 0,
-                    onClick = {
-                        onSelectTab(0)
-                        scope.launch { drawerState.close() }
-                    },
+                    onClick = { onSelectTab(0); scope.launch { drawerState.close() } },
                     icon = { Icon(Icons.Default.Mic, contentDescription = null) },
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
+                )
+                NavigationDrawerItem(
+                    label = { Text("Activity & Macros (रूटीन)") },
+                    selected = selectedTab == 1,
+                    onClick = { onSelectTab(1); scope.launch { drawerState.close() } },
+                    icon = { Icon(Icons.Default.History, contentDescription = null) },
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
                 )
                 NavigationDrawerItem(
                     label = { Text("App Studio (Self-Coding)") },
-                    selected = selectedTab == 1,
-                    onClick = {
-                        onSelectTab(1)
-                        scope.launch { drawerState.close() }
-                    },
+                    selected = selectedTab == 2,
+                    onClick = { onSelectTab(2); scope.launch { drawerState.close() } },
                     icon = { Icon(Icons.Default.Code, contentDescription = null) },
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
                 )
                 NavigationDrawerItem(
-                    label = { Text("अनुमति केंद्र (Permissions)") },
-                    selected = selectedTab == 2,
-                    onClick = {
-                        onSelectTab(2)
-                        scope.launch { drawerState.close() }
-                    },
-                    icon = { Icon(Icons.Default.Security, contentDescription = null) },
+                    label = { Text("Hub (Smart Home • RAG • Reply)") },
+                    selected = selectedTab == 3,
+                    onClick = { onSelectTab(3); scope.launch { drawerState.close() } },
+                    icon = { Icon(Icons.Default.Dashboard, contentDescription = null) },
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
                 )
                 NavigationDrawerItem(
-                    label = { Text("Pro AI & Voice सेटिंग्स") },
-                    selected = selectedTab == 3,
-                    onClick = {
-                        onSelectTab(3)
-                        scope.launch { drawerState.close() }
-                    },
+                    label = { Text("AI, Persona & Settings") },
+                    selected = selectedTab == 4 && settingsSubTab == 0,
+                    onClick = { settingsSubTab = 0; onSelectTab(4); scope.launch { drawerState.close() } },
                     icon = { Icon(Icons.Default.Tune, contentDescription = null) },
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
                 )
                 NavigationDrawerItem(
-                    label = { Text("मेमोरी (Memory)") },
-                    selected = selectedTab == 4,
-                    onClick = {
-                        onSelectTab(4)
-                        scope.launch { drawerState.close() }
-                    },
-                    icon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                    label = { Text("Permissions (${permissionSnapshot.grantedCount}/${permissionSnapshot.totalCount})") },
+                    selected = selectedTab == 4 && settingsSubTab == 1,
+                    onClick = { settingsSubTab = 1; onSelectTab(4); scope.launch { drawerState.close() } },
+                    icon = { Icon(Icons.Default.Security, contentDescription = null) },
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
                 )
                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
                 NavigationDrawerItem(
+                    label = { Text("Whiteboard Tutor खोलें") },
+                    selected = false,
+                    onClick = {
+                        scope.launch { drawerState.close() }
+                        WhiteboardState.present(
+                            title = "Pythagoras Theorem",
+                            formula = "a² + b² = c²",
+                            diagramType = "triangle",
+                            steps = listOf(
+                                "समकोण त्रिभुज (Right Triangle) में एक कोण 90° होता है।",
+                                "सबसे लंबी भुजा कर्ण (c) होती है।",
+                                "a² + b² = c² (जैसे 3² + 4² = 25 → c = 5)।"
+                            )
+                        )
+                    },
+                    icon = { Icon(Icons.Default.Draw, contentDescription = null) },
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
+                )
+                NavigationDrawerItem(
                     label = {
                         Text(
-                            if (isWakeWordEnabled) "Hey AURA Wake Word: ON"
-                            else "Hey AURA Wake Word: OFF"
+                            if (isWakeWordEnabled) "Hey/Bye Wake Word: ON"
+                            else "Hey/Bye Wake Word: OFF"
                         )
                     },
                     selected = isWakeWordEnabled,
-                    onClick = {
-                        onToggleWakeWord()
-                        scope.launch { drawerState.close() }
-                    },
+                    onClick = { onToggleWakeWord(); scope.launch { drawerState.close() } },
                     icon = { Icon(Icons.Default.Mic, contentDescription = null) },
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
                 )
                 NavigationDrawerItem(
-                    label = { Text("Floating AURA बबल (ON/OFF)") },
+                    label = { Text("Floating Orb (ON/OFF)") },
                     selected = false,
                     onClick = {
                         val isRunning = com.voiceagent.os.core.overlay.FloatingOverlayService.isRunning
@@ -271,12 +312,12 @@ fun AgentHomeScreen(
                     title = {
                         Column {
                             Text(
-                                text = "AURA AI",
+                                text = assistantName,
                                 fontWeight = FontWeight.ExtraBold,
                                 style = MaterialTheme.typography.titleLarge
                             )
                             Text(
-                                text = activeEngineLabel,
+                                text = "${personality.label} • $activeEngineLabel",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -324,6 +365,52 @@ fun AgentHomeScreen(
                         containerColor = MaterialTheme.colorScheme.background
                     )
                 )
+            },
+            bottomBar = {
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surface
+                ) {
+                    val navColors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                    )
+                    NavigationBarItem(
+                        selected = selectedTab == 0,
+                        onClick = { onSelectTab(0) },
+                        icon = { Icon(Icons.Default.Mic, contentDescription = "HUD") },
+                        label = { Text("HUD", maxLines = 1) },
+                        colors = navColors
+                    )
+                    NavigationBarItem(
+                        selected = selectedTab == 1,
+                        onClick = { onSelectTab(1) },
+                        icon = { Icon(Icons.Default.History, contentDescription = "Activity") },
+                        label = { Text("Activity", maxLines = 1) },
+                        colors = navColors
+                    )
+                    NavigationBarItem(
+                        selected = selectedTab == 2,
+                        onClick = { onSelectTab(2) },
+                        icon = { Icon(Icons.Default.Code, contentDescription = "Studio") },
+                        label = { Text("Studio", maxLines = 1) },
+                        colors = navColors
+                    )
+                    NavigationBarItem(
+                        selected = selectedTab == 3,
+                        onClick = { onSelectTab(3) },
+                        icon = { Icon(Icons.Default.Dashboard, contentDescription = "Hub") },
+                        label = { Text("Hub", maxLines = 1) },
+                        colors = navColors
+                    )
+                    NavigationBarItem(
+                        selected = selectedTab == 4,
+                        onClick = { onSelectTab(4) },
+                        icon = { Icon(Icons.Default.Settings, contentDescription = "Settings") },
+                        label = { Text("Settings", maxLines = 1) },
+                        colors = navColors
+                    )
+                }
             }
         ) { innerPadding ->
             when (selectedTab) {
@@ -334,6 +421,10 @@ fun AgentHomeScreen(
                     rmsLevel = rmsLevel,
                     commandInput = commandInput,
                     logs = logs,
+                    characterTheme = characterTheme,
+                    assistantName = assistantName,
+                    isWakeWordEnabled = isWakeWordEnabled,
+                    autoReplyEnabled = voiceSettings.autoReplyEnabled,
                     onCommandInputChange = { commandInput = it },
                     onOrbClick = onOrbClick,
                     onStopSpeaking = onStopSpeaking,
@@ -346,32 +437,101 @@ fun AgentHomeScreen(
                         }
                     }
                 )
-                1 -> AppStudioTab(
+                1 -> MayaActivityTab(
                     modifier = Modifier.padding(innerPadding),
-                    apps = generatedApps,
-                    activeApp = activeApp,
-                    onSelectApp = onSelectGeneratedApp,
-                    onCloseActiveApp = onCloseActiveApp,
-                    onDeleteApp = onDeleteGeneratedApp
+                    onRunRoutine = { routine -> onRunTool("run_routine", mapOf("routine" to routine)) },
+                    onRunMacro = { macroName -> onRunTool("run_macro", mapOf("macro_name" to macroName)) }
                 )
-                2 -> PermissionCenterTab(
+                2 -> Column(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                WhiteboardState.present(
+                                    title = "AURA Interactive Whiteboard",
+                                    formula = "Voice → Plan → Visual",
+                                    diagramType = "flow",
+                                    steps = listOf(
+                                        "बोलें: 'व्हाइटबोर्ड पर फोटोसिंथेसिस समझाओ' या 'पाइथागोरस समझाओ'।",
+                                        "AURA डायग्राम, फ़ॉर्मूला और स्टेप्स यहाँ दिखाएगी।",
+                                        "ऊपर स्पीकर बटन से पूरा पाठ सुनें।"
+                                    )
+                                )
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Whiteboard")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                onSelectTab(0)
+                                onSendCommand("Ghost Creator से AI पर 30 सेकंड की Shorts स्क्रिप्ट बनाओ")
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Ghost Creator")
+                        }
+                    }
+                    AppStudioTab(
+                        modifier = Modifier.weight(1f),
+                        apps = generatedApps,
+                        activeApp = activeApp,
+                        onSelectApp = onSelectGeneratedApp,
+                        onCloseActiveApp = onCloseActiveApp,
+                        onDeleteApp = onDeleteGeneratedApp
+                    )
+                }
+                3 -> MayaHubTab(
                     modifier = Modifier.padding(innerPadding),
-                    snapshot = permissionSnapshot,
-                    onRequestAllRuntime = {
-                        onRequestPermissions(PermissionManager.getAllRuntimePermissions())
-                    },
-                    onRequestGroup = { group ->
-                        onRequestPermissions(group.permissions)
-                    },
-                    onOpenSpecial = onOpenSpecialPermission
+                    voiceSettings = voiceSettings,
+                    onSaveSettings = onSaveVoiceSettings,
+                    onRunTool = onRunTool
                 )
-                3 -> ProVoiceSettingsTab(
-                    modifier = Modifier.padding(innerPadding),
-                    currentSettings = voiceSettings,
-                    onSave = onSaveVoiceSettings,
-                    onTestVoice = onTestProVoice
-                )
-                else -> MemoryAndToolsTab(modifier = Modifier.padding(innerPadding))
+                else -> Column(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = settingsSubTab == 0,
+                            onClick = { settingsSubTab = 0 },
+                            label = { Text("AI & Persona") },
+                            modifier = Modifier.weight(1f)
+                        )
+                        FilterChip(
+                            selected = settingsSubTab == 1,
+                            onClick = { settingsSubTab = 1 },
+                            label = { Text("Permissions (${permissionSnapshot.grantedCount}/${permissionSnapshot.totalCount})") },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (settingsSubTab == 0) {
+                        ProVoiceSettingsTab(
+                            modifier = Modifier.weight(1f),
+                            currentSettings = voiceSettings,
+                            onSave = onSaveVoiceSettings,
+                            onTestVoice = onTestProVoice
+                        )
+                    } else {
+                        PermissionCenterTab(
+                            modifier = Modifier.weight(1f),
+                            snapshot = permissionSnapshot,
+                            onRequestAllRuntime = {
+                                onRequestPermissions(PermissionManager.getAllRuntimePermissions())
+                            },
+                            onRequestGroup = { group ->
+                                onRequestPermissions(group.permissions)
+                            },
+                            onOpenSpecial = onOpenSpecialPermission
+                        )
+                    }
+                }
             }
         }
     }
@@ -385,6 +545,10 @@ private fun AgentConsoleTab(
     rmsLevel: Float,
     commandInput: String,
     logs: List<AgentLogEntry>,
+    characterTheme: AuraCharacterTheme,
+    assistantName: String,
+    isWakeWordEnabled: Boolean,
+    autoReplyEnabled: Boolean,
     onCommandInputChange: (String) -> Unit,
     onOrbClick: () -> Unit,
     onStopSpeaking: () -> Unit,
@@ -401,7 +565,7 @@ private fun AgentConsoleTab(
     val statusColor = when (agentState) {
         AgentState.LISTENING -> Color(0xFF34D399)
         AgentState.THINKING -> Color(0xFFFBBF24)
-        AgentState.SPEAKING -> Color(0xFF818CF8)
+        AgentState.SPEAKING -> characterTheme.secondaryColor
         AgentState.IDLE -> MaterialTheme.colorScheme.primary
     }
 
@@ -409,8 +573,11 @@ private fun AgentConsoleTab(
     var ramUsedPct by remember { mutableStateOf(0.45f) }
     var batteryPct by remember { mutableStateOf(80) }
     var storageUsedPct by remember { mutableStateOf(0.4f) }
+    var netKbps by remember { mutableIntStateOf(0) }
 
     androidx.compose.runtime.LaunchedEffect(Unit) {
+        var prevBytes = android.net.TrafficStats.getTotalRxBytes() + android.net.TrafficStats.getTotalTxBytes()
+        var prevTime = System.currentTimeMillis()
         while (true) {
             runCatching {
                 val am = context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
@@ -431,44 +598,69 @@ private fun AgentConsoleTab(
                 if (stat.blockCountLong > 0) {
                     storageUsedPct = 1f - (stat.availableBlocksLong.toFloat() / stat.blockCountLong.toFloat())
                 }
+
+                val nowBytes = android.net.TrafficStats.getTotalRxBytes() + android.net.TrafficStats.getTotalTxBytes()
+                val nowTime = System.currentTimeMillis()
+                val dtSec = ((nowTime - prevTime) / 1000.0).coerceAtLeast(0.5)
+                if (prevBytes >= 0 && nowBytes >= prevBytes) {
+                    netKbps = (((nowBytes - prevBytes) / 1024.0) / dtSec).toInt()
+                }
+                prevBytes = nowBytes
+                prevTime = nowTime
             }
-            kotlinx.coroutines.delay(5000L)
+            kotlinx.coroutines.delay(3000L)
         }
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        // Maya AI HUD Live Telemetry Strip (RAM, BAT, STR)
-        com.voiceagent.os.ui.components.MayaHudTelemetryBar(
-            ramUsedPct = ramUsedPct,
-            batteryPct = batteryPct,
-            storageUsedPct = storageUsedPct,
+    Box(modifier = modifier.fillMaxSize()) {
+        MayaHudBackground(characterTheme = characterTheme)
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 4.dp)
-        )
+                .fillMaxSize()
+                .padding(horizontal = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            // Maya-UI 4-Metric Live Telemetry Strip (RAM, BAT, STR, NET)
+            MayaHudTelemetryBar(
+                ramUsedPct = ramUsedPct,
+                batteryPct = batteryPct,
+                storageUsedPct = storageUsedPct,
+                netKbps = netKbps,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp)
+            )
 
-        Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(5.dp))
 
-        // Center Human-like AURA AI Character
-        AuraCharacterView(
-            agentState = agentState,
-            rmsLevel = rmsLevel,
-            modifier = Modifier.size(132.dp)
-        )
+            // Service Status LED Strip
+            MayaServiceStatusStrip(
+                accActive = com.voiceagent.os.core.accessibility.AgentAccessibilityService.instance != null,
+                notifActive = com.voiceagent.os.core.notifications.AuraNotificationListener.isConnected,
+                orbActive = com.voiceagent.os.core.overlay.FloatingOverlayService.isRunning,
+                wakeActive = isWakeWordEnabled,
+                autoReplyActive = autoReplyEnabled
+            )
 
-        // Maya AI Neon Audio Spectrum Waveform
-        com.voiceagent.os.ui.components.MayaAudioWaveform(
-            agentState = agentState,
-            rmsLevel = rmsLevel,
-            modifier = Modifier
-                .fillMaxWidth(0.72f)
-                .height(24.dp)
-        )
+            Spacer(modifier = Modifier.height(4.dp))
+
+            // Center Dynamic Holographic Character (5 selectable themes)
+            AuraCharacterView(
+                agentState = agentState,
+                rmsLevel = rmsLevel,
+                characterTheme = characterTheme,
+                modifier = Modifier.size(134.dp)
+            )
+
+            // Maya-UI Neon Audio Spectrum Waveform
+            MayaAudioWaveform(
+                agentState = agentState,
+                rmsLevel = rmsLevel,
+                characterTheme = characterTheme,
+                modifier = Modifier
+                    .fillMaxWidth(0.76f)
+                    .height(24.dp)
+            )
 
         Spacer(modifier = Modifier.height(4.dp))
 
@@ -649,6 +841,7 @@ private fun AgentConsoleTab(
             )
         }
     }
+    }
 }
 
 @Composable
@@ -816,6 +1009,9 @@ private fun ProVoiceSettingsTab(
     var sttMode by remember(currentSettings) { mutableStateOf(currentSettings.sttMode) }
     var ttsMode by remember(currentSettings) { mutableStateOf(currentSettings.ttsMode) }
     var autoBoot by remember(currentSettings) { mutableStateOf(currentSettings.autoStartOnBoot) }
+    var assistantName by remember(currentSettings) { mutableStateOf(currentSettings.assistantName) }
+    var characterThemeId by remember(currentSettings) { mutableStateOf(currentSettings.characterThemeId) }
+    var personalityId by remember(currentSettings) { mutableStateOf(currentSettings.personalityId) }
 
     LazyColumn(
         modifier = modifier
@@ -824,6 +1020,66 @@ private fun ProVoiceSettingsTab(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(vertical = 12.dp)
     ) {
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text(
+                        text = "0. कैरेक्टर, पर्सनालिटी और नाम",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = assistantName,
+                        onValueChange = { assistantName = it },
+                        label = { Text("असिस्टेंट का नाम (जैसे AURA AI)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "कैरेक्टर थीम (Character Skin):",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(AuraCharacterTheme.entries) { theme ->
+                            FilterChip(
+                                selected = characterThemeId == theme.id,
+                                onClick = {
+                                    characterThemeId = theme.id
+                                    onSave(currentSettings.copy(characterThemeId = theme.id))
+                                },
+                                label = { Text(theme.label, style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "पर्सनालिटी मोड (Voice & Tone):",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(AuraPersonality.entries) { p ->
+                            FilterChip(
+                                selected = personalityId == p.id,
+                                onClick = {
+                                    personalityId = p.id
+                                    onSave(currentSettings.copy(personalityId = p.id))
+                                },
+                                label = { Text(p.label, style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         item {
             val activeBrain = when {
                 llmMode == LlmProviderMode.DEEPSEEK && deepSeekKey.isNotBlank() -> "DeepSeek V3 ✓"
@@ -1046,7 +1302,7 @@ private fun ProVoiceSettingsTab(
                 Button(
                     onClick = {
                         onSave(
-                            VoiceSettings(
+                            currentSettings.copy(
                                 groqApiKey = groqKey,
                                 geminiApiKey = geminiKey,
                                 deepSeekApiKey = deepSeekKey,
@@ -1059,7 +1315,10 @@ private fun ProVoiceSettingsTab(
                                 sttMode = sttMode,
                                 ttsMode = ttsMode,
                                 llmMode = llmMode,
-                                autoStartOnBoot = autoBoot
+                                autoStartOnBoot = autoBoot,
+                                assistantName = assistantName,
+                                characterThemeId = characterThemeId,
+                                personalityId = personalityId
                             )
                         )
                     },

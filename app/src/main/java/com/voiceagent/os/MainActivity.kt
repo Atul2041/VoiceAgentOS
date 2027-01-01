@@ -21,9 +21,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.lifecycleScope
+import com.voiceagent.os.core.agent.ActivityLogStore
 import com.voiceagent.os.core.agent.AgentOrchestrator
+import com.voiceagent.os.core.agent.AuraCharacterTheme
+import com.voiceagent.os.core.agent.MacroStore
 import com.voiceagent.os.core.agent.PendingConfirmation
 import com.voiceagent.os.core.agent.VisualAiClient
+import com.voiceagent.os.core.communication.CallStateReceiver
 import com.voiceagent.os.core.permissions.PermissionManager
 import com.voiceagent.os.core.studio.AppStudioManager
 import com.voiceagent.os.core.tools.ToolRegistry
@@ -49,7 +53,7 @@ class MainActivity : ComponentActivity() {
         AgentLogEntry(
             id = 1L,
             speaker = "AURA AI",
-            text = "नमस्ते! मैं AURA AI हूँ। बोलें, टाइप करें या कैमरा बटन से Visual AI चलाएँ।"
+            text = "नमस्ते! मैं AURA AI हूँ (${ToolRegistry.count()} टूल्स)। बोलें, टाइप करें या कैमरा बटन से Visual AI चलाएँ।"
         )
     )
 
@@ -57,35 +61,41 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
+        ActivityLogStore.ensureLoaded(this)
+        MacroStore.ensureLoaded(this)
         AppStudioManager.refresh(this)
-        ToolRegistry.registerAppStudioCallbacks(
-            onProgress = { msg ->
-                runOnUiThread {
-                    appendLog("Dev Sub-Agent", msg)
-                }
-            },
-            onLaunchCameraVision = { question ->
-                pendingVisionPrompt = question
-                runOnUiThread {
-                    launchCameraAction?.invoke()
-                }
-            },
-            onOpenStudio = {
-                runOnUiThread {
-                    selectedTabState.intValue = 1
-                }
-            }
-        )
 
         voiceManager = VoiceManager(
             context = this,
             onTranscriptReady = { spokenText ->
                 if (voiceManager.isWakeWordEnabled.value) {
                     val lower = spokenText.lowercase()
-                    val woken = lower.contains("aura") || lower.contains("औरा")
+                    val customKey = voiceManager.settings.value.assistantName
+                        .trim().split(" ").firstOrNull().orEmpty().lowercase()
+                        .ifBlank { "aura" }
+
+                    val sleeping = lower.contains("bye $customKey") ||
+                        lower.contains("bye aura") ||
+                        lower.contains("बाय औरा") ||
+                        lower.contains("sleep $customKey") ||
+                        lower.contains("सो जाओ")
+
+                    if (sleeping) {
+                        voiceManager.toggleWakeWord()
+                        voiceManager.speak("ठीक है, मैं स्लीप मोड में जा रही हूँ।")
+                        appendLog("System", "Wake Word स्लीप मोड में चला गया।")
+                        return@VoiceManager
+                    }
+
+                    val woken = lower.contains(customKey) ||
+                        lower.contains("aura") ||
+                        lower.contains("औरा")
                     if (woken) {
                         val cleaned = spokenText
-                            .replace(Regex("(?i)(hey|ok|हे|ओके)?\\s*(aura|औरा)[,:\\s]*"), "")
+                            .replace(
+                                Regex("(?i)(hey|ok|हे|ओके)?\\s*(${Regex.escape(customKey)}|aura|औरा)[,:\\s]*"),
+                                ""
+                            )
                             .trim()
                         if (cleaned.isNotBlank()) {
                             handleUserCommand(cleaned)
@@ -109,6 +119,47 @@ class MainActivity : ComponentActivity() {
             }
         )
 
+        CallStateReceiver.onIncomingCallAnnounce = { spoken ->
+            runOnUiThread {
+                appendLog("Call", spoken)
+                voiceManager.speak(spoken)
+            }
+        }
+
+        ToolRegistry.registerAppStudioCallbacks(
+            onProgress = { msg ->
+                runOnUiThread {
+                    appendLog("Dev Sub-Agent", msg)
+                }
+            },
+            onLaunchCameraVision = { question ->
+                pendingVisionPrompt = question
+                runOnUiThread {
+                    launchCameraAction?.invoke()
+                }
+            },
+            onOpenStudio = {
+                runOnUiThread {
+                    selectedTabState.intValue = 2 // Studio tab in 5-tab Maya HUD
+                }
+            },
+            onOpenWhiteboard = {
+                runOnUiThread {
+                    appendLog("Whiteboard", "इंटरैक्टिव व्हाइटबोर्ड खुल गया है।")
+                }
+            },
+            onRunCommand = { cmd ->
+                runOnUiThread {
+                    handleUserCommand(cmd)
+                }
+            },
+            onSettingsChanged = { updated ->
+                runOnUiThread {
+                    voiceManager.updateSettings(updated)
+                }
+            }
+        )
+
         orchestrator = AgentOrchestrator(
             context = this,
             onLog = { speaker, text -> appendLog(speaker, text) },
@@ -120,11 +171,24 @@ class MainActivity : ComponentActivity() {
             }
         )
 
+        val openTabExtra = intent?.getIntExtra("open_tab", -1) ?: -1
+        if (openTabExtra in 0..4) {
+            selectedTabState.intValue = openTabExtra
+        }
+
         setContent {
-            VoiceAgentTheme {
+            val voiceSettings by voiceManager.settings.collectAsState()
+            val characterTheme = remember(voiceSettings.characterThemeId) {
+                AuraCharacterTheme.fromId(voiceSettings.characterThemeId)
+            }
+            VoiceAgentTheme(characterTheme = characterTheme) {
                 var showSplash by remember { mutableStateOf(true) }
                 if (showSplash) {
-                    AuraSplashScreen(onFinished = { showSplash = false })
+                    AuraSplashScreen(
+                        assistantName = voiceSettings.assistantName,
+                        characterTheme = characterTheme,
+                        onFinished = { showSplash = false }
+                    )
                     return@VoiceAgentTheme
                 }
                 val selectedTab by selectedTabState
@@ -135,7 +199,6 @@ class MainActivity : ComponentActivity() {
                 val isHandsFree by voiceManager.isHandsFree.collectAsState()
                 val isWakeWordEnabled by voiceManager.isWakeWordEnabled.collectAsState()
                 val language by voiceManager.language.collectAsState()
-                val voiceSettings by voiceManager.settings.collectAsState()
                 val generatedApps by AppStudioManager.apps.collectAsState()
                 val activeApp by AppStudioManager.activeApp.collectAsState()
                 val pendingConfirmation by pendingConfirmationState
@@ -165,7 +228,7 @@ class MainActivity : ComponentActivity() {
                                 settings = voiceManager.settings.value
                             )
                             val reply = res.getOrElse { "Visual AI त्रुटि: ${it.localizedMessage}" }
-                            appendLog("AURA AI", reply)
+                            appendLog(voiceSettings.assistantName, reply)
                             voiceManager.setIdle()
                             voiceManager.speak(reply)
                         }
@@ -248,7 +311,11 @@ class MainActivity : ComponentActivity() {
                     },
                     onToggleWakeWord = {
                         voiceManager.toggleWakeWord()
-                        val status = if (voiceManager.isWakeWordEnabled.value) "ON (Hey AURA)" else "OFF"
+                        val status = if (voiceManager.isWakeWordEnabled.value) {
+                            "ON (Hey/Bye ${voiceSettings.assistantName})"
+                        } else {
+                            "OFF"
+                        }
                         appendLog("System", "Wake Word: $status")
                     },
                     onToggleLanguage = {
@@ -288,17 +355,23 @@ class MainActivity : ComponentActivity() {
                     onSaveVoiceSettings = { newSettings ->
                         voiceManager.updateSettings(newSettings)
                         val summary =
-                            "${voiceManager.activeBrainLabel()} • ${voiceManager.activeSttLabel()} • ${voiceManager.activeTtsLabel()}"
-                        appendLog("System", "Pro AI & Voice सेटिंग्स सेव हुईं: $summary")
+                            "${newSettings.assistantName} • ${voiceManager.activeBrainLabel()} • ${voiceManager.activeTtsLabel()}"
+                        appendLog("System", "सेटिंग्स सेव हुईं: $summary")
                     },
                     onTestProVoice = {
-                        voiceManager.speak("नमस्ते भाई! VoiceAgent OS अब 35 से ज़्यादा टूल्स और Self-Coding App Studio के साथ पूरी तरह तैयार है।")
+                        val s = voiceManager.settings.value
+                        voiceManager.speak(
+                            "नमस्ते भाई! ${s.assistantName} अब ${ToolRegistry.count()} टूल्स, व्हाइटबोर्ड, मैक्रो और फुल Maya-स्टाइल HUD के साथ पूरी तरह तैयार है।"
+                        )
                     },
                     onRequestPermissions = { permissions ->
                         permissionLauncher.launch(permissions.toTypedArray())
                     },
                     onOpenSpecialPermission = { special ->
                         PermissionManager.openSpecialPermissionSettings(this, special)
+                    },
+                    onSpeakLesson = { text ->
+                        voiceManager.speak(text)
                     }
                 )
             }
@@ -330,12 +403,17 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
+        val openTab = intent.getIntExtra("open_tab", -1)
+        if (openTab in 0..4) {
+            selectedTabState.intValue = openTab
+        }
         if (intent.getBooleanExtra("start_listening", false)) {
             voiceManager.startListening()
         }
     }
 
     override fun onDestroy() {
+        CallStateReceiver.onIncomingCallAnnounce = null
         voiceManager.destroy()
         super.onDestroy()
     }

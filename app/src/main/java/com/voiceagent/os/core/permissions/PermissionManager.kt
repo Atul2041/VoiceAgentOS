@@ -21,10 +21,11 @@ enum class PermissionGroup(
     ),
     COMMUNICATION(
         title = "कॉल, SMS और कॉन्टैक्ट्स",
-        description = "कॉल लगाने, SMS पढ़ने/भेजने और कॉन्टैक्ट्स खोजने के लिए",
+        description = "कॉल लगाने, आने वाली कॉल बोलकर बताने, SMS पढ़ने/भेजने और कॉन्टैक्ट्स खोजने के लिए",
         permissions = listOf(
             Manifest.permission.READ_CONTACTS,
             Manifest.permission.CALL_PHONE,
+            Manifest.permission.READ_PHONE_STATE,
             Manifest.permission.READ_SMS,
             Manifest.permission.SEND_SMS
         )

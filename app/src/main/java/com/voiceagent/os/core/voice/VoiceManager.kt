@@ -456,7 +456,10 @@ class VoiceManager(
             _agentState.value = AgentState.IDLE
             return
         }
+        val p = com.voiceagent.os.core.agent.AuraPersonality.fromId(_settings.value.personalityId)
         mainHandler.post {
+            tts?.setPitch(p.ttsPitch)
+            tts?.setSpeechRate(p.ttsRate)
             val utteranceId = UUID.randomUUID().toString()
             tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
         }

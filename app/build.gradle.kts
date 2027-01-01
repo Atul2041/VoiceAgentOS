@@ -12,8 +12,8 @@ android {
         applicationId = "com.voiceagent.os"
         minSdk = 26
         targetSdk = 35
-        versionCode = 18
-        versionName = "1.9.0"
+        versionCode = 19
+        versionName = "2.0.0"
 
         vectorDrawables {
             useSupportLibrary = true

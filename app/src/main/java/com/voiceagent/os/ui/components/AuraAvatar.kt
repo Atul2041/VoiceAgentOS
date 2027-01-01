@@ -20,6 +20,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,26 +46,65 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.voiceagent.os.core.agent.AuraCharacterTheme
 import com.voiceagent.os.core.voice.AgentState
 import kotlinx.coroutines.delay
 
 @Composable
-fun AuraSplashScreen(onFinished: () -> Unit) {
+fun MayaHudBackground(
+    characterTheme: AuraCharacterTheme,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier.fillMaxSize()) {
+        val gridStep = 34.dp.toPx()
+        val lineColor = characterTheme.primaryColor.copy(alpha = 0.055f)
+        var x = 0f
+        while (x < size.width) {
+            drawLine(lineColor, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1f)
+            x += gridStep
+        }
+        var y = 0f
+        while (y < size.height) {
+            drawLine(lineColor, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
+            y += gridStep
+        }
+        // Subtle radial ambient core glow behind orb area
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    characterTheme.primaryColor.copy(alpha = 0.14f),
+                    Color.Transparent
+                ),
+                center = Offset(size.width / 2f, size.height * 0.22f),
+                radius = size.width * 0.65f
+            ),
+            radius = size.width * 0.65f,
+            center = Offset(size.width / 2f, size.height * 0.22f)
+        )
+    }
+}
+
+@Composable
+fun AuraSplashScreen(
+    assistantName: String = "AURA AI",
+    characterTheme: AuraCharacterTheme = AuraCharacterTheme.STUDIO,
+    onFinished: () -> Unit
+) {
     var visible by remember { mutableStateOf(false) }
     val alpha by animateFloatAsState(
         targetValue = if (visible) 1f else 0f,
-        animationSpec = tween(700),
+        animationSpec = tween(650),
         label = "splashAlpha"
     )
     val scale by animateFloatAsState(
         targetValue = if (visible) 1f else 0.82f,
-        animationSpec = tween(800),
+        animationSpec = tween(750),
         label = "splashScale"
     )
 
     LaunchedEffect(Unit) {
         visible = true
-        delay(1700L)
+        delay(1500L)
         onFinished()
     }
 
@@ -71,11 +113,12 @@ fun AuraSplashScreen(onFinished: () -> Unit) {
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(Color(0xFF060B16), Color(0xFF0B1120), Color(0xFF111C35))
+                    colors = listOf(characterTheme.bgColor, characterTheme.surfaceColor, characterTheme.bgColor)
                 )
             ),
         contentAlignment = Alignment.Center
     ) {
+        MayaHudBackground(characterTheme = characterTheme)
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
@@ -85,21 +128,23 @@ fun AuraSplashScreen(onFinished: () -> Unit) {
         ) {
             AuraCharacterView(
                 agentState = AgentState.IDLE,
-                rmsLevel = 0.2f,
-                modifier = Modifier.size(160.dp)
+                rmsLevel = 0.25f,
+                characterTheme = characterTheme,
+                modifier = Modifier.size(176.dp)
             )
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(18.dp))
             Text(
-                text = "AURA AI",
-                fontSize = 34.sp,
+                text = assistantName.uppercase(),
+                fontSize = 32.sp,
                 fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 4.sp,
-                color = Color(0xFF38BDF8)
+                letterSpacing = 5.sp,
+                color = characterTheme.primaryColor
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "आपका पर्सनल मोबाइल एजेंट",
-                style = MaterialTheme.typography.bodyMedium,
+                text = "HOLOGRAPHIC MOBILE AI OS • v2.0",
+                fontSize = 11.sp,
+                letterSpacing = 2.sp,
                 color = Color(0xFF94A3B8)
             )
         }
@@ -110,6 +155,7 @@ fun AuraSplashScreen(onFinished: () -> Unit) {
 fun AuraCharacterView(
     agentState: AgentState,
     rmsLevel: Float,
+    characterTheme: AuraCharacterTheme = AuraCharacterTheme.STUDIO,
     modifier: Modifier = Modifier
 ) {
     val infinite = rememberInfiniteTransition(label = "auraChar")
@@ -118,7 +164,7 @@ fun AuraCharacterView(
         initialValue = 0.97f,
         targetValue = 1.03f,
         animationSpec = infiniteRepeatable(
-            animation = tween(1800, easing = LinearEasing),
+            animation = tween(1750, easing = LinearEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "breath"
@@ -128,17 +174,27 @@ fun AuraCharacterView(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
-            animation = tween(4500, easing = LinearEasing),
+            animation = tween(4200, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "ringRot"
+    )
+
+    val innerRotation by infinite.animateFloat(
+        initialValue = 360f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(6800, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "innerRot"
     )
 
     val mouthWave by infinite.animateFloat(
         initialValue = 0.2f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(220, easing = LinearEasing),
+            animation = tween(210, easing = LinearEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "mouthWave"
@@ -147,9 +203,9 @@ fun AuraCharacterView(
     var isBlinking by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         while (true) {
-            delay(3400L)
+            delay(3200L)
             isBlinking = true
-            delay(140L)
+            delay(135L)
             isBlinking = false
         }
     }
@@ -157,8 +213,8 @@ fun AuraCharacterView(
     val auraColor = when (agentState) {
         AgentState.LISTENING -> Color(0xFF34D399)
         AgentState.THINKING -> Color(0xFFFBBF24)
-        AgentState.SPEAKING -> Color(0xFF818CF8)
-        AgentState.IDLE -> Color(0xFF38BDF8)
+        AgentState.SPEAKING -> characterTheme.secondaryColor
+        AgentState.IDLE -> characterTheme.primaryColor
     }
 
     Canvas(modifier = modifier) {
@@ -172,20 +228,35 @@ fun AuraCharacterView(
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    auraColor.copy(alpha = 0.28f + rmsLevel * 0.25f),
-                    auraColor.copy(alpha = 0.08f),
+                    auraColor.copy(alpha = 0.34f + rmsLevel * 0.28f),
+                    auraColor.copy(alpha = 0.10f),
                     Color.Transparent
                 ),
                 center = Offset(cx, cy),
-                radius = radius * 1.15f
+                radius = radius * 1.18f
             ),
-            radius = radius * 1.15f,
+            radius = radius * 1.18f,
             center = Offset(cx, cy)
         )
 
-        // Jarvis outer arc ring
+        // Outer HUD tick ring (Maya-UI style quantum ring)
+        val segCount = 36
+        for (i in 0 until segCount) {
+            val angleDeg = i * (360f / segCount) + ringRotation * 0.2f
+            val rad = Math.toRadians(angleDeg.toDouble())
+            val rIn = if (i % 3 == 0) radius * 0.94f else radius * 0.98f
+            val rOut = radius * 1.05f
+            drawLine(
+                color = auraColor.copy(alpha = if (i % 3 == 0) 0.55f else 0.20f),
+                start = Offset(cx + (rIn * kotlin.math.cos(rad)).toFloat(), cy + (rIn * kotlin.math.sin(rad)).toFloat()),
+                end = Offset(cx + (rOut * kotlin.math.cos(rad)).toFloat(), cy + (rOut * kotlin.math.sin(rad)).toFloat()),
+                strokeWidth = if (i % 3 == 0) 2.dp.toPx() else 1.dp.toPx()
+            )
+        }
+
+        // Rotating primary & counter arcs
         drawArc(
-            color = auraColor.copy(alpha = 0.65f),
+            color = auraColor.copy(alpha = 0.78f),
             startAngle = ringRotation,
             sweepAngle = 110f,
             useCenter = false,
@@ -194,14 +265,50 @@ fun AuraCharacterView(
             style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
         )
         drawArc(
-            color = auraColor.copy(alpha = 0.45f),
+            color = auraColor.copy(alpha = 0.55f),
             startAngle = ringRotation + 180f,
-            sweepAngle = 80f,
+            sweepAngle = 82f,
             useCenter = false,
-            topLeft = Offset(cx - radius * 0.9f, cy - radius * 0.9f),
-            size = Size(radius * 1.8f, radius * 1.8f),
-            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+            topLeft = Offset(cx - radius, cy - radius),
+            size = Size(radius * 2f, radius * 2f),
+            style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round)
         )
+        drawArc(
+            color = characterTheme.tertiaryColor.copy(alpha = 0.5f),
+            startAngle = innerRotation,
+            sweepAngle = 65f,
+            useCenter = false,
+            topLeft = Offset(cx - radius * 0.87f, cy - radius * 0.87f),
+            size = Size(radius * 1.74f, radius * 1.74f),
+            style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
+        )
+
+        if (characterTheme == AuraCharacterTheme.JARVIS) {
+            // Arc Reactor core design for Jarvis Gold skin
+            drawCircle(
+                color = auraColor.copy(alpha = 0.25f),
+                radius = radius * 0.62f,
+                center = Offset(cx, cy),
+                style = Stroke(width = 6.dp.toPx())
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color.White, auraColor, Color.Transparent),
+                    center = Offset(cx, cy),
+                    radius = radius * (0.34f + rmsLevel * 0.14f)
+                ),
+                radius = radius * (0.34f + rmsLevel * 0.14f),
+                center = Offset(cx, cy)
+            )
+            val triPath = Path().apply {
+                moveTo(cx, cy + radius * 0.42f)
+                lineTo(cx - radius * 0.36f, cy - radius * 0.22f)
+                lineTo(cx + radius * 0.36f, cy - radius * 0.22f)
+                close()
+            }
+            drawPath(triPath, color = Color.White.copy(alpha = 0.85f), style = Stroke(width = 3.dp.toPx()))
+            return@Canvas
+        }
 
         // Humanoid Shoulders
         val shoulderPath = Path().apply {
@@ -214,7 +321,7 @@ fun AuraCharacterView(
         drawPath(
             path = shoulderPath,
             brush = Brush.verticalGradient(
-                colors = listOf(Color(0xFF1E293B), Color(0xFF0F172A))
+                colors = listOf(characterTheme.surfaceVariantColor, characterTheme.bgColor)
             )
         )
         drawPath(
@@ -223,44 +330,60 @@ fun AuraCharacterView(
             style = Stroke(width = 1.6.dp.toPx())
         )
 
-        // Humanoid Head / Face silhouette
-        val headW = radius * 0.68f
-        val headH = radius * 0.82f
-        val headTop = cy - radius * 0.52f
+        // Humanoid Head / Visor silhouette
+        val headW = radius * 0.66f
+        val headH = radius * 0.80f
+        val headTop = cy - radius * 0.50f
         drawRoundRect(
             brush = Brush.verticalGradient(
-                colors = listOf(Color(0xFF1E3A5F), Color(0xFF0F172A))
+                colors = listOf(characterTheme.surfaceVariantColor, characterTheme.surfaceColor)
             ),
             topLeft = Offset(cx - headW / 2f, headTop),
             size = Size(headW, headH),
-            cornerRadius = CornerRadius(headW * 0.45f, headW * 0.45f)
+            cornerRadius = CornerRadius(headW * 0.46f, headW * 0.46f)
         )
         drawRoundRect(
             color = auraColor,
             topLeft = Offset(cx - headW / 2f, headTop),
             size = Size(headW, headH),
-            cornerRadius = CornerRadius(headW * 0.45f, headW * 0.45f),
+            cornerRadius = CornerRadius(headW * 0.46f, headW * 0.46f),
             style = Stroke(width = 2.dp.toPx())
         )
 
-        // Expressive Eyes (blink naturally)
+        // Expressive Eyes (sharp symbiote style for Venom, glowing visor eyes for others)
         val eyeY = headTop + headH * 0.42f
         val eyeOffsetX = headW * 0.22f
-        val eyeH = if (isBlinking) 2.dp.toPx() else 7.dp.toPx()
-        val eyeW = 11.dp.toPx()
-
-        drawRoundRect(
-            color = auraColor,
-            topLeft = Offset(cx - eyeOffsetX - eyeW / 2f, eyeY - eyeH / 2f),
-            size = Size(eyeW, eyeH),
-            cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
-        )
-        drawRoundRect(
-            color = auraColor,
-            topLeft = Offset(cx + eyeOffsetX - eyeW / 2f, eyeY - eyeH / 2f),
-            size = Size(eyeW, eyeH),
-            cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
-        )
+        if (characterTheme == AuraCharacterTheme.VENOM && !isBlinking) {
+            val leftEye = Path().apply {
+                moveTo(cx - eyeOffsetX - 10.dp.toPx(), eyeY - 6.dp.toPx())
+                lineTo(cx - 4.dp.toPx(), eyeY + 3.dp.toPx())
+                lineTo(cx - eyeOffsetX - 2.dp.toPx(), eyeY + 7.dp.toPx())
+                close()
+            }
+            val rightEye = Path().apply {
+                moveTo(cx + eyeOffsetX + 10.dp.toPx(), eyeY - 6.dp.toPx())
+                lineTo(cx + 4.dp.toPx(), eyeY + 3.dp.toPx())
+                lineTo(cx + eyeOffsetX + 2.dp.toPx(), eyeY + 7.dp.toPx())
+                close()
+            }
+            drawPath(leftEye, color = Color.White)
+            drawPath(rightEye, color = Color.White)
+        } else {
+            val eyeH = if (isBlinking) 2.dp.toPx() else 7.dp.toPx()
+            val eyeW = 11.dp.toPx()
+            drawRoundRect(
+                color = auraColor,
+                topLeft = Offset(cx - eyeOffsetX - eyeW / 2f, eyeY - eyeH / 2f),
+                size = Size(eyeW, eyeH),
+                cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+            )
+            drawRoundRect(
+                color = auraColor,
+                topLeft = Offset(cx + eyeOffsetX - eyeW / 2f, eyeY - eyeH / 2f),
+                size = Size(eyeW, eyeH),
+                cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+            )
+        }
 
         // Expressive Mouth / Voice Equalizer when speaking or listening
         val mouthY = headTop + headH * 0.72f
@@ -271,7 +394,7 @@ fun AuraCharacterView(
             else -> 2.5.dp.toPx()
         }
         drawRoundRect(
-            color = auraColor.copy(alpha = 0.9f),
+            color = auraColor.copy(alpha = 0.92f),
             topLeft = Offset(cx - mouthW / 2f, mouthY - mouthH / 2f),
             size = Size(mouthW, mouthH),
             cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
@@ -283,6 +406,7 @@ fun AuraCharacterView(
 fun MayaAudioWaveform(
     agentState: AgentState,
     rmsLevel: Float,
+    characterTheme: AuraCharacterTheme = AuraCharacterTheme.STUDIO,
     modifier: Modifier = Modifier
 ) {
     val infinite = rememberInfiniteTransition(label = "mayaWave")
@@ -290,31 +414,35 @@ fun MayaAudioWaveform(
         initialValue = 0f,
         targetValue = 6.283f,
         animationSpec = infiniteRepeatable(
-            animation = tween(900, easing = LinearEasing),
+            animation = tween(850, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "wavePhase"
     )
     val active = agentState == AgentState.LISTENING || agentState == AgentState.SPEAKING
     val energy = when (agentState) {
-        AgentState.LISTENING -> (0.25f + rmsLevel * 0.75f)
-        AgentState.SPEAKING -> 0.7f
-        AgentState.THINKING -> 0.35f
-        AgentState.IDLE -> 0.12f
+        AgentState.LISTENING -> (0.28f + rmsLevel * 0.72f)
+        AgentState.SPEAKING -> 0.76f
+        AgentState.THINKING -> 0.38f
+        AgentState.IDLE -> 0.14f
     }
 
     Canvas(modifier = modifier) {
-        val barCount = 24
+        val barCount = 28
         val gap = size.width / (barCount * 2f)
         val barW = gap
         val cy = size.height / 2f
         for (i in 0 until barCount) {
-            val norm = kotlin.math.sin(phase + i * 0.55f).toFloat()
-            val hFactor = if (active) (0.25f + kotlin.math.abs(norm) * energy) else 0.12f
+            val norm = kotlin.math.sin(phase + i * 0.52f).toFloat()
+            val hFactor = if (active) (0.24f + kotlin.math.abs(norm) * energy) else 0.14f
             val bh = (size.height * hFactor).coerceAtLeast(3.dp.toPx())
             val x = i * (barW + gap) + gap / 2f
             val color = Brush.verticalGradient(
-                colors = listOf(Color(0xFF38BDF8), Color(0xFF818CF8), Color(0xFF34D399))
+                colors = listOf(
+                    characterTheme.primaryColor,
+                    characterTheme.secondaryColor,
+                    characterTheme.tertiaryColor
+                )
             )
             drawRoundRect(
                 brush = color,
@@ -331,15 +459,68 @@ fun MayaHudTelemetryBar(
     ramUsedPct: Float,
     batteryPct: Int,
     storageUsedPct: Float,
+    netKbps: Int = 0,
     modifier: Modifier = Modifier
 ) {
-    androidx.compose.foundation.layout.Row(
+    Row(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         HudMetricChip("RAM", "${(ramUsedPct * 100).toInt()}%", ramUsedPct, Modifier.weight(1f))
         HudMetricChip("BAT", "$batteryPct%", batteryPct / 100f, Modifier.weight(1f), invertGood = true)
         HudMetricChip("STR", "${(storageUsedPct * 100).toInt()}%", storageUsedPct, Modifier.weight(1f))
+        HudMetricChip(
+            "NET",
+            if (netKbps >= 1024) "${netKbps / 1024}MB/s" else "${netKbps}KB/s",
+            (netKbps / 500f).coerceIn(0.08f, 1f),
+            Modifier.weight(1.1f),
+            forceAccent = true
+        )
+    }
+}
+
+@Composable
+fun MayaServiceStatusStrip(
+    accActive: Boolean,
+    notifActive: Boolean,
+    orbActive: Boolean,
+    wakeActive: Boolean,
+    autoReplyActive: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(Color(0xFF0A1220).copy(alpha = 0.8f), RoundedCornerShape(10.dp))
+            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f), RoundedCornerShape(10.dp))
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        StatusLed("ACC", accActive)
+        StatusLed("NOTIF", notifActive)
+        StatusLed("ORB", orbActive)
+        StatusLed("WAKE", wakeActive)
+        StatusLed("REPLY", autoReplyActive)
+    }
+}
+
+@Composable
+private fun StatusLed(label: String, active: Boolean) {
+    val dot = if (active) Color(0xFF34D399) else Color(0xFF475569)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .background(dot, CircleShape)
+        )
+        Spacer(modifier = Modifier.width(4.dp))
+        Text(
+            text = label,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (active) Color(0xFFE2E8F0) else Color(0xFF64748B)
+        )
     }
 }
 
@@ -349,9 +530,12 @@ private fun HudMetricChip(
     valueText: String,
     fraction: Float,
     modifier: Modifier = Modifier,
-    invertGood: Boolean = false
+    invertGood: Boolean = false,
+    forceAccent: Boolean = false
 ) {
-    val barColor = if (invertGood) {
+    val barColor = if (forceAccent) {
+        MaterialTheme.colorScheme.primary
+    } else if (invertGood) {
         when {
             fraction > 0.5f -> Color(0xFF34D399)
             fraction > 0.2f -> Color(0xFFFBBF24)
@@ -366,33 +550,33 @@ private fun HudMetricChip(
     }
     Column(
         modifier = modifier
-            .background(Color(0xFF0F172A), androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+            .background(Color(0xFF0A1220).copy(alpha = 0.86f), RoundedCornerShape(10.dp))
             .border(
                 width = 1.dp,
-                color = Color(0xFF1E3A5F),
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
+                shape = RoundedCornerShape(10.dp)
             )
-            .padding(horizontal = 8.dp, vertical = 5.dp)
+            .padding(horizontal = 7.dp, vertical = 5.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(text = label, fontSize = 10.sp, color = Color(0xFF94A3B8), fontWeight = FontWeight.Bold)
-            Text(text = valueText, fontSize = 10.sp, color = barColor, fontWeight = FontWeight.Bold)
+            Text(text = label, fontSize = 9.sp, color = Color(0xFF94A3B8), fontWeight = FontWeight.Bold)
+            Text(text = valueText, fontSize = 9.sp, color = barColor, fontWeight = FontWeight.Bold)
         }
         Spacer(modifier = Modifier.height(3.dp))
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(3.dp)
-                .background(Color(0xFF1E293B), androidx.compose.foundation.shape.RoundedCornerShape(2.dp))
+                .background(Color(0xFF1E293B), RoundedCornerShape(2.dp))
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(fraction.coerceIn(0.05f, 1f))
+                    .fillMaxWidth(fraction.coerceIn(0.06f, 1f))
                     .height(3.dp)
-                    .background(barColor, androidx.compose.foundation.shape.RoundedCornerShape(2.dp))
+                    .background(barColor, RoundedCornerShape(2.dp))
             )
         }
     }

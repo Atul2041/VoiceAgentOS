@@ -53,7 +53,7 @@ class ListUserProfilesTool : AgentTool {
 
 // --- 2. Smart Home Control Tools (Webhook / Home Assistant) ---
 
-private object SmartHomeStore {
+object SmartHomeStore {
     private const val PREFS = "aura_smart_home"
     private const val KEY = "devices_json"
 
@@ -69,6 +69,15 @@ private object SmartHomeStore {
     fun saveDevice(context: Context, name: String, onUrl: String, offUrl: String) {
         val list = listDevices(context).filterNot { it.first.equals(name, ignoreCase = true) }.toMutableList()
         list.add(Triple(name.trim(), onUrl.trim(), offUrl.trim()))
+        persist(context, list)
+    }
+
+    fun removeDevice(context: Context, name: String) {
+        val list = listDevices(context).filterNot { it.first.equals(name, ignoreCase = true) }
+        persist(context, list)
+    }
+
+    private fun persist(context: Context, list: List<Triple<String, String, String>>) {
         val arr = JSONArray()
         list.forEach { (n, on, off) ->
             arr.put(JSONObject().put("name", n).put("on_url", on).put("off_url", off))
@@ -135,7 +144,7 @@ class ControlSmartDeviceTool : AgentTool {
 
 // --- 3. Plugin / Extension System (Custom Webhook Plugins) ---
 
-private object PluginStore {
+object PluginStore {
     private const val PREFS = "aura_plugins"
     private const val KEY = "plugins_json"
 
@@ -151,6 +160,15 @@ private object PluginStore {
     fun savePlugin(context: Context, name: String, description: String, url: String) {
         val list = listPlugins(context).filterNot { it.first.equals(name, ignoreCase = true) }.toMutableList()
         list.add(Triple(name.trim(), description.trim(), url.trim()))
+        persist(context, list)
+    }
+
+    fun removePlugin(context: Context, name: String) {
+        val list = listPlugins(context).filterNot { it.first.equals(name, ignoreCase = true) }
+        persist(context, list)
+    }
+
+    private fun persist(context: Context, list: List<Triple<String, String, String>>) {
         val arr = JSONArray()
         list.forEach { (n, d, u) ->
             arr.put(JSONObject().put("name", n).put("description", d).put("url", u))

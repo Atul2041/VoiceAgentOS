@@ -22,6 +22,8 @@ class AgentOrchestrator(
     private var pendingDecision: PendingConfirmation? = null
 
     suspend fun processUserMessage(userText: String, settings: VoiceSettings) {
+        MacroStore.recordStepIfActive(userText)
+        ActivityLogStore.record(context, ActivityCategory.VOICE, "Command", userText)
         val shortcut = CustomShortcutsStore.matchShortcut(context, userText)
         val resolvedText = if (shortcut != null) {
             onLog("Shortcut", "‘${shortcut.trigger}’ → ${shortcut.actionCommand}")
@@ -48,6 +50,7 @@ class AgentOrchestrator(
             val cancelMsg = "ठीक है, मैंने यह काम रद्द कर दिया है।"
             history.add(ChatTurn(role = "assistant", content = cancelMsg))
             onLog("Agent", cancelMsg)
+            ActivityLogStore.record(context, ActivityCategory.TOOL, "Cancelled: ${pending.toolName}", cancelMsg, false)
             onIdle()
             onSpeak(cancelMsg)
             return
@@ -57,6 +60,7 @@ class AgentOrchestrator(
         val tool = ToolRegistry.getTool(pending.toolName)
         val result = tool?.execute(context, pending.args)
         val resultText = result?.message ?: "टूल नहीं मिला।"
+        ActivityLogStore.record(context, ActivityCategory.TOOL, pending.toolName, resultText, result?.success == true)
         onLog("Tool • ${pending.toolName}", resultText)
         history.add(ChatTurn(role = "tool", content = resultText, toolName = pending.toolName))
 
@@ -74,6 +78,7 @@ class AgentOrchestrator(
             if (decisionResult.isFailure) {
                 val err = decisionResult.exceptionOrNull()?.localizedMessage ?: "AI Brain error"
                 val cleanErr = "AI Brain त्रुटि: $err"
+                ActivityLogStore.record(context, ActivityCategory.SYSTEM, "Brain Error", err, false)
                 onLog("System", cleanErr)
                 onIdle()
                 onSpeak("AI कनेक्शन में समस्या आई है, कृपया स्क्रीन पर त्रुटि देखें।")
@@ -108,6 +113,12 @@ class AgentOrchestrator(
                         return
                     } else {
                         val result = tool.execute(context, decision.args)
+                        val cat = if (tool.name == "build_app_with_subagents" || tool.name == "build_mini_app") {
+                            ActivityCategory.CODE
+                        } else {
+                            ActivityCategory.TOOL
+                        }
+                        ActivityLogStore.record(context, cat, tool.name, result.message, result.success)
                         onLog("Tool • ${tool.name}", result.message)
                         history.add(
                             ChatTurn(

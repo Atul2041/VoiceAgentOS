@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.IBinder
@@ -15,6 +16,8 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.TextView
 import com.voiceagent.os.MainActivity
+import com.voiceagent.os.core.agent.AuraCharacterTheme
+import com.voiceagent.os.core.voice.VoiceSettingsStore
 import kotlin.math.abs
 
 class FloatingOverlayService : Service() {
@@ -50,20 +53,27 @@ class FloatingOverlayService : Service() {
         isRunning = true
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
 
+        val settings = VoiceSettingsStore.load(this)
+        val theme = AuraCharacterTheme.fromId(settings.characterThemeId)
+        val primaryInt = theme.primaryHex.toInt()
+        val bgInt = theme.surfaceHex.toInt()
+        val shortName = settings.assistantName.trim().split(" ").firstOrNull().orEmpty().take(5).uppercase().ifBlank { "AURA" }
+
         val density = resources.displayMetrics.density
-        val sizePx = (58 * density).toInt()
+        val sizePx = (62 * density).toInt()
 
         val bubble = TextView(this).apply {
-            text = "AURA"
-            setTextColor(Color.WHITE)
-            textSize = 12f
+            text = shortName
+            setTextColor(primaryInt)
+            textSize = 11f
+            typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#0EA5E9"))
-                setStroke((2 * density).toInt(), Color.parseColor("#38BDF8"))
+                setColor(bgInt)
+                setStroke((2.5f * density).toInt(), primaryInt)
             }
-            elevation = 10 * density
+            elevation = 14 * density
         }
 
         val layoutType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -90,6 +100,7 @@ class FloatingOverlayService : Service() {
         var touchX = 0f
         var touchY = 0f
         var moved = false
+        var downTime = 0L
 
         bubble.setOnTouchListener { _, event ->
             when (event.action) {
@@ -99,6 +110,7 @@ class FloatingOverlayService : Service() {
                     touchX = event.rawX
                     touchY = event.rawY
                     moved = false
+                    downTime = System.currentTimeMillis()
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -112,9 +124,14 @@ class FloatingOverlayService : Service() {
                 }
                 MotionEvent.ACTION_UP -> {
                     if (!moved) {
+                        val heldMs = System.currentTimeMillis() - downTime
                         val launch = Intent(this, MainActivity::class.java).apply {
                             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                            putExtra("start_listening", true)
+                            if (heldMs > 650L) {
+                                putExtra("open_tab", 1) // Long press opens Activity tab
+                            } else {
+                                putExtra("start_listening", true) // Tap starts listening immediately
+                            }
                         }
                         startActivity(launch)
                     }
