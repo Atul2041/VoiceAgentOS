@@ -20,11 +20,13 @@ enum class PermissionGroup(
         permissions = listOf(Manifest.permission.RECORD_AUDIO)
     ),
     COMMUNICATION(
-        title = "कॉल और कॉन्टैक्ट्स",
-        description = "कॉल लगाने और कॉन्टैक्ट्स खोजने के लिए",
+        title = "कॉल, SMS और कॉन्टैक्ट्स",
+        description = "कॉल लगाने, SMS पढ़ने/भेजने और कॉन्टैक्ट्स खोजने के लिए",
         permissions = listOf(
             Manifest.permission.READ_CONTACTS,
-            Manifest.permission.CALL_PHONE
+            Manifest.permission.CALL_PHONE,
+            Manifest.permission.READ_SMS,
+            Manifest.permission.SEND_SMS
         )
     ),
     CAMERA_MEDIA(

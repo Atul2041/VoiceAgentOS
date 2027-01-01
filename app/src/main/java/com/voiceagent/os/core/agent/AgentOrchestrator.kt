@@ -22,10 +22,17 @@ class AgentOrchestrator(
     private var pendingDecision: PendingConfirmation? = null
 
     suspend fun processUserMessage(userText: String, settings: VoiceSettings) {
-        history.add(ChatTurn(role = "user", content = userText))
+        val shortcut = CustomShortcutsStore.matchShortcut(context, userText)
+        val resolvedText = if (shortcut != null) {
+            onLog("Shortcut", "‘${shortcut.trigger}’ → ${shortcut.actionCommand}")
+            shortcut.actionCommand
+        } else {
+            userText
+        }
+        history.add(ChatTurn(role = "user", content = resolvedText))
 
         if (!AiBrainClient.hasAnyBrainKey(settings)) {
-            runLocalFallback(userText)
+            runLocalFallback(resolvedText)
             return
         }
 
@@ -190,6 +197,12 @@ class AgentOrchestrator(
 
             lower.contains("driving") || lower.contains("ड्राइव") ->
                 "run_routine" to mapOf("routine" to "driving")
+
+            lower.contains("sms") || lower.contains("मैसेज पढ़") ->
+                "read_sms" to mapOf("limit" to 5)
+
+            lower.contains("shortcut") || lower.contains("शॉर्टकट") ->
+                "list_shortcuts" to emptyMap()
 
             lower.contains("memory") || lower.contains("मेमोरी") || lower.contains("क्या याद") ->
                 "recall_facts" to emptyMap()

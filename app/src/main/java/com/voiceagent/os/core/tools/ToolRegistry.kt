@@ -205,6 +205,15 @@ object ToolRegistry {
         register(RememberFactTool())
         register(RecallFactsTool())
         register(ClearMemoryTool())
+        // Maya AI & Hunter AI Open-Source Upgrades (SMS, Shortcuts, RAG)
+        register(ReadSmsTool())
+        register(SendSmsDirectTool())
+        register(CreateShortcutTool())
+        register(ListShortcutsTool())
+        register(DeleteShortcutTool())
+        register(SaveKnowledgeDocTool())
+        register(SearchKnowledgeTool())
+        register(ListKnowledgeDocsTool())
     }
 
     fun registerAppStudioCallbacks(onOpenStudio: () -> Unit) {

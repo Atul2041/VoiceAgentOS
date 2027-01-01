@@ -148,8 +148,10 @@ class VoiceManager(
         val s = _settings.value
         return when {
             s.ttsMode == TtsEngineMode.NATIVE -> "Native TTS"
+            s.ttsMode == TtsEngineMode.CARTESIA && s.cartesiaApiKey.isNotBlank() -> "Cartesia Sonic"
             s.ttsMode == TtsEngineMode.ELEVENLABS && s.elevenLabsApiKey.isNotBlank() -> "ElevenLabs HD"
             s.ttsMode == TtsEngineMode.OPENAI_HD && s.openAiApiKey.isNotBlank() -> "OpenAI HD"
+            s.ttsMode == TtsEngineMode.AUTO && s.cartesiaApiKey.isNotBlank() -> "Cartesia Sonic"
             s.ttsMode == TtsEngineMode.AUTO && s.elevenLabsApiKey.isNotBlank() -> "ElevenLabs HD"
             s.ttsMode == TtsEngineMode.AUTO && s.openAiApiKey.isNotBlank() -> "OpenAI HD"
             else -> "Native TTS"
@@ -300,11 +302,35 @@ class VoiceManager(
         if (_isMuted.value || text.isBlank()) return
         val s = _settings.value
 
-        val useEleven = (s.ttsMode == TtsEngineMode.ELEVENLABS || s.ttsMode == TtsEngineMode.AUTO) &&
+        val useCartesia = (s.ttsMode == TtsEngineMode.CARTESIA || s.ttsMode == TtsEngineMode.AUTO) &&
+            s.cartesiaApiKey.isNotBlank()
+        val useEleven = !useCartesia &&
+            (s.ttsMode == TtsEngineMode.ELEVENLABS || s.ttsMode == TtsEngineMode.AUTO) &&
             s.elevenLabsApiKey.isNotBlank()
-        val useOpenAi = !useEleven &&
+        val useOpenAi = !useCartesia && !useEleven &&
             (s.ttsMode == TtsEngineMode.OPENAI_HD || s.ttsMode == TtsEngineMode.AUTO) &&
             s.openAiApiKey.isNotBlank()
+
+        if (useCartesia) {
+            ttsJob?.cancel()
+            ttsJob = scope.launch {
+                _agentState.value = AgentState.SPEAKING
+                val res = ProVoiceClients.synthesizeWithCartesia(
+                    context = context.applicationContext,
+                    text = text,
+                    apiKey = s.cartesiaApiKey,
+                    voiceId = s.cartesiaVoiceId,
+                    languageCode = _language.value.tag
+                )
+                res.onSuccess { file ->
+                    playAudioFile(file)
+                }.onFailure { err ->
+                    onVoiceError("Cartesia Fallback → Native TTS (${err.localizedMessage})")
+                    speakNative(text)
+                }
+            }
+            return
+        }
 
         if (useEleven) {
             ttsJob?.cancel()

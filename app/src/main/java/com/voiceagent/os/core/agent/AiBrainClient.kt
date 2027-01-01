@@ -42,12 +42,18 @@ You are AURA AI, a world-class, helpful, concise Android AI assistant, Mobile Co
 - After receiving a tool result, summarize the outcome clearly for the user.
 """
 
-    private fun buildSystemPrompt(context: android.content.Context): String {
+    private fun buildSystemPrompt(context: android.content.Context, latestUserText: String): String {
         val facts = AgentMemoryStore.getFacts(context)
         val memoryBlock = if (facts.isEmpty()) {
             "None saved yet."
         } else {
             facts.joinToString("\n") { "- $it" }
+        }
+        val ragHits = AuraRagStore.searchRelevant(context, latestUserText, limit = 3)
+        val ragBlock = if (ragHits.isEmpty()) {
+            "None matched."
+        } else {
+            ragHits.joinToString("\n") { "- [${it.title}]: ${it.content}" }
         }
         val accActive = com.voiceagent.os.core.accessibility.AgentAccessibilityService.instance != null
         val orbActive = com.voiceagent.os.core.overlay.FloatingOverlayService.isRunning
@@ -61,6 +67,9 @@ You are AURA AI, a world-class, helpful, concise Android AI assistant, Mobile Co
             
             [Remembered User Facts / Memory]
             $memoryBlock
+            
+            [Retrieved RAG Knowledge]
+            $ragBlock
         """.trimIndent()
     }
 
@@ -69,7 +78,8 @@ You are AURA AI, a world-class, helpful, concise Android AI assistant, Mobile Co
         history: List<ChatTurn>,
         settings: VoiceSettings
     ): Result<BrainDecision> = withContext(Dispatchers.IO) {
-        val dynamicPrompt = buildSystemPrompt(context)
+        val latestUserText = history.lastOrNull { it.role == "user" }?.content.orEmpty()
+        val dynamicPrompt = buildSystemPrompt(context, latestUserText)
         val provider = resolveProvider(settings)
         when (provider) {
             LlmProviderMode.GEMINI -> callGemini(dynamicPrompt, history, settings.geminiApiKey)

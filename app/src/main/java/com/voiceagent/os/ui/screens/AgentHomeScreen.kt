@@ -716,12 +716,15 @@ private fun ProVoiceSettingsTab(
 ) {
     var geminiKey by remember(currentSettings) { mutableStateOf(currentSettings.geminiApiKey) }
     var groqKey by remember(currentSettings) { mutableStateOf(currentSettings.groqApiKey) }
+    var cartesiaKey by remember(currentSettings) { mutableStateOf(currentSettings.cartesiaApiKey) }
+    var cartesiaVoiceId by remember(currentSettings) { mutableStateOf(currentSettings.cartesiaVoiceId) }
     var elevenKey by remember(currentSettings) { mutableStateOf(currentSettings.elevenLabsApiKey) }
     var elevenVoiceId by remember(currentSettings) { mutableStateOf(currentSettings.elevenLabsVoiceId) }
     var openAiKey by remember(currentSettings) { mutableStateOf(currentSettings.openAiApiKey) }
     var llmMode by remember(currentSettings) { mutableStateOf(currentSettings.llmMode) }
     var sttMode by remember(currentSettings) { mutableStateOf(currentSettings.sttMode) }
     var ttsMode by remember(currentSettings) { mutableStateOf(currentSettings.ttsMode) }
+    var autoBoot by remember(currentSettings) { mutableStateOf(currentSettings.autoStartOnBoot) }
 
     LazyColumn(
         modifier = modifier
@@ -819,18 +822,35 @@ private fun ProVoiceSettingsTab(
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text(
-                        text = "Pro TTS (बिल्कुल इंसान जैसी नेचुरल आवाज़)",
+                        text = "Pro TTS (Cartesia Sonic / ElevenLabs / OpenAI)",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.secondary
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "ElevenLabs Flash v2.5 या OpenAI HD TTS जोड़ें। Key न होने पर ऐप अपने-आप Android Native TTS इस्तेमाल करेगा।",
+                        text = "Cartesia AI Sonic 2 (Ultra-low latency), ElevenLabs Flash v2.5 या OpenAI HD TTS जोड़ें।",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = cartesiaKey,
+                        onValueChange = { cartesiaKey = it },
+                        label = { Text("Cartesia AI API Key (Sonic 2)") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = cartesiaVoiceId,
+                        onValueChange = { cartesiaVoiceId = it },
+                        label = { Text("Cartesia Voice ID") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(
                         value = elevenKey,
                         onValueChange = { elevenKey = it },
@@ -871,6 +891,37 @@ private fun ProVoiceSettingsTab(
         }
 
         item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Boot Auto-Start (फ़ोन चालू होते ही)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "फ़ोन रीस्टार्ट होने पर Floating AURA बबल अपने-आप चालू हो जाए",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    androidx.compose.material3.Switch(
+                        checked = autoBoot,
+                        onCheckedChange = { autoBoot = it }
+                    )
+                }
+            }
+        }
+
+        item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -881,12 +932,15 @@ private fun ProVoiceSettingsTab(
                             VoiceSettings(
                                 groqApiKey = groqKey,
                                 geminiApiKey = geminiKey,
+                                cartesiaApiKey = cartesiaKey,
+                                cartesiaVoiceId = cartesiaVoiceId,
                                 elevenLabsApiKey = elevenKey,
                                 elevenLabsVoiceId = elevenVoiceId,
                                 openAiApiKey = openAiKey,
                                 sttMode = sttMode,
                                 ttsMode = ttsMode,
-                                llmMode = llmMode
+                                llmMode = llmMode,
+                                autoStartOnBoot = autoBoot
                             )
                         )
                     },

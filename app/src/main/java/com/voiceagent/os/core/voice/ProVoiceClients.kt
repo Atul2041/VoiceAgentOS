@@ -125,6 +125,54 @@ object ProVoiceClients {
         }
     }
 
+    suspend fun synthesizeWithCartesia(
+        context: Context,
+        text: String,
+        apiKey: String,
+        voiceId: String,
+        languageCode: String
+    ): Result<File> = withContext(Dispatchers.IO) {
+        runCatching {
+            val langIso = if (languageCode.startsWith("hi")) "hi" else "en"
+            val payload = JSONObject()
+                .put("model_id", "sonic-2")
+                .put("transcript", text)
+                .put(
+                    "voice",
+                    JSONObject()
+                        .put("mode", "id")
+                        .put("id", voiceId)
+                )
+                .put(
+                    "output_format",
+                    JSONObject()
+                        .put("container", "mp3")
+                        .put("bit_rate", 128000)
+                        .put("sample_rate", 44100)
+                )
+                .put("language", langIso)
+
+            val request = Request.Builder()
+                .url("https://api.cartesia.ai/tts/bytes")
+                .header("X-API-Key", apiKey)
+                .header("Cartesia-Version", "2024-06-10")
+                .post(payload.toString().toRequestBody("application/json".toMediaType()))
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    val err = response.body?.string().orEmpty()
+                    throw IllegalStateException("Cartesia (${response.code}): ${extractError(err)}")
+                }
+                val bytes = response.body?.bytes()
+                    ?: throw IllegalStateException("Empty audio from Cartesia")
+                val outFile = File(context.cacheDir, "tts_cartesia_${System.currentTimeMillis()}.mp3")
+                outFile.writeBytes(bytes)
+                outFile
+            }
+        }
+    }
+
     private fun extractError(raw: String): String {
         return runCatching {
             val json = JSONObject(raw)
