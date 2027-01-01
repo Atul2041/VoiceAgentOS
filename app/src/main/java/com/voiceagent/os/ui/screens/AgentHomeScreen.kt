@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Stop
@@ -103,6 +104,7 @@ fun AgentHomeScreen(
     rmsLevel: Float,
     isMuted: Boolean,
     isHandsFree: Boolean,
+    isWakeWordEnabled: Boolean,
     language: VoiceLanguage,
     activeEngineLabel: String,
     voiceSettings: VoiceSettings,
@@ -115,7 +117,9 @@ fun AgentHomeScreen(
     onStopSpeaking: () -> Unit,
     onToggleMute: () -> Unit,
     onToggleHandsFree: () -> Unit,
+    onToggleWakeWord: () -> Unit,
     onToggleLanguage: () -> Unit,
+    onLaunchCameraVision: () -> Unit,
     onRunTool: (String, Map<String, Any?>) -> Unit,
     onSendCommand: (String) -> Unit,
     onConfirmAction: (Boolean) -> Unit,
@@ -224,6 +228,21 @@ fun AgentHomeScreen(
                 )
                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
                 NavigationDrawerItem(
+                    label = {
+                        Text(
+                            if (isWakeWordEnabled) "Hey AURA Wake Word: ON"
+                            else "Hey AURA Wake Word: OFF"
+                        )
+                    },
+                    selected = isWakeWordEnabled,
+                    onClick = {
+                        onToggleWakeWord()
+                        scope.launch { drawerState.close() }
+                    },
+                    icon = { Icon(Icons.Default.Mic, contentDescription = null) },
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
+                )
+                NavigationDrawerItem(
                     label = { Text("Floating AURA बबल (ON/OFF)") },
                     selected = false,
                     onClick = {
@@ -319,6 +338,7 @@ fun AgentHomeScreen(
                     onOrbClick = onOrbClick,
                     onStopSpeaking = onStopSpeaking,
                     onRunTool = onRunTool,
+                    onLaunchCameraVision = onLaunchCameraVision,
                     onSendCommand = { text ->
                         if (text.isNotBlank()) {
                             onSendCommand(text)
@@ -369,6 +389,7 @@ private fun AgentConsoleTab(
     onOrbClick: () -> Unit,
     onStopSpeaking: () -> Unit,
     onRunTool: (String, Map<String, Any?>) -> Unit,
+    onLaunchCameraVision: () -> Unit,
     onSendCommand: (String) -> Unit
 ) {
     val micScale by animateFloatAsState(
@@ -553,6 +574,20 @@ private fun AgentConsoleTab(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            IconButton(
+                onClick = onLaunchCameraVision,
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.PhotoCamera,
+                    contentDescription = "Visual AI Camera",
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+            Spacer(modifier = Modifier.width(6.dp))
             OutlinedTextField(
                 value = commandInput,
                 onValueChange = onCommandInputChange,
@@ -561,7 +596,7 @@ private fun AgentConsoleTab(
                 singleLine = true,
                 shape = RoundedCornerShape(24.dp)
             )
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(6.dp))
             IconButton(
                 onClick = { onSendCommand(commandInput) },
                 modifier = Modifier

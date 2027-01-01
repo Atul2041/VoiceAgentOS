@@ -228,10 +228,12 @@ object ToolRegistry {
         register(OpenAppInfoTool())
         register(OpenInPlayStoreTool())
         register(UninstallAppTool())
+        register(CheckRootStatusTool())
     }
 
     fun registerAppStudioCallbacks(
         onProgress: (String) -> Unit = {},
+        onLaunchCameraVision: (String) -> Unit = {},
         onOpenStudio: () -> Unit
     ) {
         register(BuildAppWithSubAgentsTool(onProgress = onProgress, onAppBuilt = onOpenStudio))
@@ -239,6 +241,7 @@ object ToolRegistry {
         register(OpenGeneratedAppTool(onAppOpened = onOpenStudio))
         register(GenerateQrCodeTool(onOpenStudio = onOpenStudio))
         register(GhostCreatorScriptTool(onOpenStudio = onOpenStudio))
+        register(AnalyzeCameraTool(onLaunchCameraVision = onLaunchCameraVision))
     }
 
     fun register(tool: AgentTool) {

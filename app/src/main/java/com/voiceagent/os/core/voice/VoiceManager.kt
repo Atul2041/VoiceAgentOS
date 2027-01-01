@@ -65,6 +65,9 @@ class VoiceManager(
     private val _isHandsFree = MutableStateFlow(false)
     val isHandsFree: StateFlow<Boolean> = _isHandsFree.asStateFlow()
 
+    private val _isWakeWordEnabled = MutableStateFlow(false)
+    val isWakeWordEnabled: StateFlow<Boolean> = _isWakeWordEnabled.asStateFlow()
+
     private val _language = MutableStateFlow(VoiceLanguage.HINDI)
     val language: StateFlow<VoiceLanguage> = _language.asStateFlow()
 
@@ -108,6 +111,15 @@ class VoiceManager(
 
     fun toggleHandsFree() {
         _isHandsFree.value = !_isHandsFree.value
+    }
+
+    fun toggleWakeWord() {
+        _isWakeWordEnabled.value = !_isWakeWordEnabled.value
+        if (_isWakeWordEnabled.value && _agentState.value == AgentState.IDLE) {
+            startNativeListening()
+        } else if (!_isWakeWordEnabled.value && _agentState.value == AgentState.LISTENING) {
+            stopListening()
+        }
     }
 
     override fun onInit(status: Int) {

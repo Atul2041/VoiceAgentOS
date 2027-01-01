@@ -23,6 +23,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.voiceagent.os.core.agent.AgentOrchestrator
 import com.voiceagent.os.core.agent.PendingConfirmation
+import com.voiceagent.os.core.agent.VisualAiClient
 import com.voiceagent.os.core.permissions.PermissionManager
 import com.voiceagent.os.core.studio.AppStudioManager
 import com.voiceagent.os.core.tools.ToolRegistry
@@ -41,12 +42,14 @@ class MainActivity : ComponentActivity() {
     private lateinit var orchestrator: AgentOrchestrator
     private var pendingConfirmationState = mutableStateOf<PendingConfirmation?>(null)
     private var selectedTabState = mutableIntStateOf(0)
+    private var pendingVisionPrompt = "इस फ़ोटो में क्या दिख रहा है, संक्षेप में बताएं।"
+    private var launchCameraAction: (() -> Unit)? = null
 
     private val logs = mutableStateListOf(
         AgentLogEntry(
             id = 1L,
             speaker = "AURA AI",
-            text = "नमस्ते! मैं AURA AI हूँ (${ToolRegistry.count()} टूल्स सक्रिय)। नीचे माइक दबाकर कुछ भी बोलें — जैसे 'कैलकुलेटर बनाओ', 'स्क्रीन पढ़ो', या 'टॉर्च चालू करो'।"
+            text = "नमस्ते! मैं AURA AI हूँ। बोलें, टाइप करें या कैमरा बटन से Visual AI चलाएँ।"
         )
     )
 
@@ -61,6 +64,12 @@ class MainActivity : ComponentActivity() {
                     appendLog("Dev Sub-Agent", msg)
                 }
             },
+            onLaunchCameraVision = { question ->
+                pendingVisionPrompt = question
+                runOnUiThread {
+                    launchCameraAction?.invoke()
+                }
+            },
             onOpenStudio = {
                 runOnUiThread {
                     selectedTabState.intValue = 1
@@ -71,10 +80,32 @@ class MainActivity : ComponentActivity() {
         voiceManager = VoiceManager(
             context = this,
             onTranscriptReady = { spokenText ->
-                handleUserCommand(spokenText)
+                if (voiceManager.isWakeWordEnabled.value) {
+                    val lower = spokenText.lowercase()
+                    val woken = lower.contains("aura") || lower.contains("औरा")
+                    if (woken) {
+                        val cleaned = spokenText
+                            .replace(Regex("(?i)(hey|ok|हे|ओके)?\\s*(aura|औरा)[,:\\s]*"), "")
+                            .trim()
+                        if (cleaned.isNotBlank()) {
+                            handleUserCommand(cleaned)
+                        } else {
+                            voiceManager.speak("हाँ, बोलिए।")
+                            voiceManager.startListening()
+                        }
+                    } else {
+                        voiceManager.startListening()
+                    }
+                } else {
+                    handleUserCommand(spokenText)
+                }
             },
             onVoiceError = { errorMsg ->
-                appendLog("System", errorMsg)
+                if (voiceManager.isWakeWordEnabled.value) {
+                    voiceManager.startListening()
+                } else {
+                    appendLog("System", errorMsg)
+                }
             }
         )
 
@@ -102,6 +133,7 @@ class MainActivity : ComponentActivity() {
                 val rmsLevel by voiceManager.rmsLevel.collectAsState()
                 val isMuted by voiceManager.isMuted.collectAsState()
                 val isHandsFree by voiceManager.isHandsFree.collectAsState()
+                val isWakeWordEnabled by voiceManager.isWakeWordEnabled.collectAsState()
                 val language by voiceManager.language.collectAsState()
                 val voiceSettings by voiceManager.settings.collectAsState()
                 val generatedApps by AppStudioManager.apps.collectAsState()
@@ -118,6 +150,37 @@ class MainActivity : ComponentActivity() {
                     contract = ActivityResultContracts.RequestMultiplePermissions()
                 ) {
                     permissionSnapshot = PermissionManager.getSnapshot(this)
+                }
+
+                val cameraVisionLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.TakePicturePreview()
+                ) { bitmap ->
+                    if (bitmap != null) {
+                        appendLog("You", "[Visual AI फ़ोटो]")
+                        lifecycleScope.launch {
+                            voiceManager.setThinking()
+                            val res = VisualAiClient.analyzeBitmap(
+                                bitmap = bitmap,
+                                prompt = pendingVisionPrompt,
+                                settings = voiceManager.settings.value
+                            )
+                            val reply = res.getOrElse { "Visual AI त्रुटि: ${it.localizedMessage}" }
+                            appendLog("AURA AI", reply)
+                            voiceManager.setIdle()
+                            voiceManager.speak(reply)
+                        }
+                    }
+                }
+                launchCameraAction = {
+                    val hasCam = ContextCompat.checkSelfPermission(
+                        this,
+                        Manifest.permission.CAMERA
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (hasCam) {
+                        cameraVisionLauncher.launch(null)
+                    } else {
+                        permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA))
+                    }
                 }
 
                 val micPermissionLauncher = rememberLauncherForActivityResult(
@@ -152,6 +215,7 @@ class MainActivity : ComponentActivity() {
                     rmsLevel = rmsLevel,
                     isMuted = isMuted,
                     isHandsFree = isHandsFree,
+                    isWakeWordEnabled = isWakeWordEnabled,
                     language = language,
                     activeEngineLabel = activeEngineLabel,
                     voiceSettings = voiceSettings,
@@ -182,6 +246,11 @@ class MainActivity : ComponentActivity() {
                         val mode = if (voiceManager.isHandsFree.value) "Auto (Hands-Free)" else "Tap"
                         appendLog("System", "वॉइस मोड: $mode")
                     },
+                    onToggleWakeWord = {
+                        voiceManager.toggleWakeWord()
+                        val status = if (voiceManager.isWakeWordEnabled.value) "ON (Hey AURA)" else "OFF"
+                        appendLog("System", "Wake Word: $status")
+                    },
                     onToggleLanguage = {
                         val next = if (language == VoiceLanguage.HINDI) {
                             VoiceLanguage.ENGLISH
@@ -190,6 +259,10 @@ class MainActivity : ComponentActivity() {
                         }
                         voiceManager.setLanguage(next)
                         appendLog("System", "भाषा बदली गई: ${next.label}")
+                    },
+                    onLaunchCameraVision = {
+                        pendingVisionPrompt = "इस फ़ोटो में क्या दिख रहा है, संक्षेप में बताएं।"
+                        launchCameraAction?.invoke()
                     },
                     onRunTool = { toolName, params ->
                         executeToolAndSpeak(toolName, params)
