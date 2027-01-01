@@ -136,13 +136,20 @@ class VoiceManager(
 
     fun activeBrainLabel(): String {
         val s = _settings.value
+        val claudeShort = when {
+            s.claudeModel.contains("haiku", true) -> "Claude Haiku 5.5"
+            s.claudeModel.contains("opus", true) -> "Claude Opus 5.6"
+            else -> "Claude Sonnet 5.6"
+        }
         return when {
+            s.llmMode == LlmProviderMode.CLAUDE && s.claudeApiKey.isNotBlank() -> claudeShort
             s.llmMode == LlmProviderMode.DEEPSEEK && s.deepSeekApiKey.isNotBlank() -> "DeepSeek V3"
             s.llmMode == LlmProviderMode.OPENROUTER && s.openRouterApiKey.isNotBlank() -> "OpenRouter Free"
             s.llmMode == LlmProviderMode.CUSTOM_LOCAL && s.customLlmUrl.isNotBlank() -> "Ollama Local"
             s.llmMode == LlmProviderMode.GEMINI && s.geminiApiKey.isNotBlank() -> "Gemini 2.5"
             s.llmMode == LlmProviderMode.GROQ && s.groqApiKey.isNotBlank() -> "Groq Llama 3.3"
             s.llmMode == LlmProviderMode.OPENAI && s.openAiApiKey.isNotBlank() -> "GPT-4o Mini"
+            s.llmMode == LlmProviderMode.AUTO && s.claudeApiKey.isNotBlank() -> claudeShort
             s.llmMode == LlmProviderMode.AUTO && s.deepSeekApiKey.isNotBlank() -> "DeepSeek V3"
             s.llmMode == LlmProviderMode.AUTO && s.openRouterApiKey.isNotBlank() -> "OpenRouter Free"
             s.llmMode == LlmProviderMode.AUTO && s.geminiApiKey.isNotBlank() -> "Gemini 2.5"

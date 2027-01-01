@@ -102,9 +102,32 @@ You are AURA AI, a sharp, professional Android AI assistant and app builder.
         settings: VoiceSettings
     ): Result<BrainDecision> = withContext(Dispatchers.IO) {
         val latestUserText = history.lastOrNull { it.role == "user" }?.content.orEmpty()
+        val staticSystem = """
+            You are ${settings.assistantName.ifBlank { "AURA AI" }}, a sharp Android AI assistant and app builder.
+            ${AuraPersonality.fromId(settings.personalityId).promptInstruction}
+            - Answer ONLY what the user asked, concisely and directly (1-3 sentences unless more detail is requested).
+            - Never use filler phrases like "मैंने सुना" or unnecessary chatter.
+            - Match the user's language (Hindi, Hinglish, or English).
+            - When a phone action is requested, call the appropriate tool immediately.
+            - For teaching/explaining concepts visually, use `teach_on_whiteboard`.
+            - For factual web research with sources, use `deep_research`.
+            - For recording/running reusable multi-step routines, use `start_macro_recording`, `stop_macro_recording`, `run_macro`.
+            - For switching appearance or voice mood, use `switch_character_theme` / `switch_personality`.
+            - For UI automation, use `read_screen`, `tap_screen_text`, `type_on_screen`, `scroll_screen`, `press_back`, `press_home`, `open_notifications_panel`, `take_screenshot`.
+            - When asked to create/build/edit an app, game, calculator, tracker, or website, ALWAYS call `build_app_with_subagents` (passing `idea`, `app_name`, `title`).
+        """.trimIndent()
         val dynamicPrompt = buildSystemPrompt(context, latestUserText, settings)
         val provider = resolveProvider(settings)
         when (provider) {
+            LlmProviderMode.CLAUDE -> callAnthropic(
+                apiKey = settings.claudeApiKey.trim(),
+                model = settings.claudeModel.trim().ifBlank { "claude-haiku-5-5" },
+                staticSystemPrompt = staticSystem,
+                dynamicStateBlock = dynamicPrompt.substringAfter("[Live Device State]", "").let {
+                    if (it.isNotBlank()) "[Live Device State]$it" else ""
+                },
+                history = history
+            )
             LlmProviderMode.DEEPSEEK -> callOpenAiCompatible(
                 url = "https://api.deepseek.com/chat/completions",
                 apiKey = settings.deepSeekApiKey.trim(),
@@ -149,7 +172,8 @@ You are AURA AI, a sharp, professional Android AI assistant and app builder.
     }
 
     fun hasAnyBrainKey(settings: VoiceSettings): Boolean =
-        settings.deepSeekApiKey.isNotBlank() ||
+        settings.claudeApiKey.isNotBlank() ||
+            settings.deepSeekApiKey.isNotBlank() ||
             settings.openRouterApiKey.isNotBlank() ||
             settings.customLlmUrl.isNotBlank() ||
             settings.geminiApiKey.isNotBlank() ||
@@ -158,6 +182,7 @@ You are AURA AI, a sharp, professional Android AI assistant and app builder.
 
     private fun resolveProvider(settings: VoiceSettings): LlmProviderMode? {
         return when (settings.llmMode) {
+            LlmProviderMode.CLAUDE -> if (settings.claudeApiKey.isNotBlank()) LlmProviderMode.CLAUDE else null
             LlmProviderMode.DEEPSEEK -> if (settings.deepSeekApiKey.isNotBlank()) LlmProviderMode.DEEPSEEK else null
             LlmProviderMode.OPENROUTER -> if (settings.openRouterApiKey.isNotBlank()) LlmProviderMode.OPENROUTER else null
             LlmProviderMode.CUSTOM_LOCAL -> if (settings.customLlmUrl.isNotBlank()) LlmProviderMode.CUSTOM_LOCAL else null
@@ -165,6 +190,7 @@ You are AURA AI, a sharp, professional Android AI assistant and app builder.
             LlmProviderMode.GROQ -> if (settings.groqApiKey.isNotBlank()) LlmProviderMode.GROQ else null
             LlmProviderMode.OPENAI -> if (settings.openAiApiKey.isNotBlank()) LlmProviderMode.OPENAI else null
             LlmProviderMode.AUTO -> when {
+                settings.claudeApiKey.isNotBlank() -> LlmProviderMode.CLAUDE
                 settings.deepSeekApiKey.isNotBlank() -> LlmProviderMode.DEEPSEEK
                 settings.openRouterApiKey.isNotBlank() -> LlmProviderMode.OPENROUTER
                 settings.geminiApiKey.isNotBlank() -> LlmProviderMode.GEMINI
@@ -173,6 +199,80 @@ You are AURA AI, a sharp, professional Android AI assistant and app builder.
                 settings.openAiApiKey.isNotBlank() -> LlmProviderMode.OPENAI
                 else -> null
             }
+        }
+    }
+
+    private fun callAnthropic(
+        apiKey: String,
+        model: String,
+        staticSystemPrompt: String,
+        dynamicStateBlock: String,
+        history: List<ChatTurn>
+    ): Result<BrainDecision> = runCatching {
+        // Keep static instructions cached (0.1x read cost) and dynamic state uncached after breakpoint
+        val systemArr = JSONArray().apply {
+            put(
+                JSONObject()
+                    .put("type", "text")
+                    .put("text", staticSystemPrompt)
+                    .put("cache_control", JSONObject().put("type", "ephemeral"))
+            )
+            if (dynamicStateBlock.isNotBlank()) {
+                put(JSONObject().put("type", "text").put("text", dynamicStateBlock))
+            }
+        }
+
+        // Compact recent history (keeps input tokens lean while preserving context)
+        val messagesArr = JSONArray().apply {
+            history.takeLast(8).forEach { turn ->
+                val role = if (turn.role == "assistant") "assistant" else "user"
+                val content = if (turn.role == "tool") {
+                    "[Tool '${turn.toolName}' Result]: ${turn.content.take(800)}"
+                } else {
+                    turn.content
+                }
+                put(JSONObject().put("role", role).put("content", content))
+            }
+        }
+
+        val payload = JSONObject()
+            .put("model", model)
+            .put("max_tokens", 4096)
+            .put("system", systemArr)
+            .put("tools", ToolRegistry.toAnthropicToolsArray())
+            .put("messages", messagesArr)
+
+        val request = Request.Builder()
+            .url("https://api.anthropic.com/v1/messages")
+            .header("x-api-key", apiKey)
+            .header("anthropic-version", "2023-06-01")
+            .header("content-type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+
+        client.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                throw IllegalStateException("Claude API (${response.code}): ${raw.take(180)}")
+            }
+            val contentArr = JSONObject(raw).getJSONArray("content")
+            for (i in 0 until contentArr.length()) {
+                val block = contentArr.getJSONObject(i)
+                if (block.optString("type") == "tool_use") {
+                    val name = block.getString("name")
+                    val inputObj = block.optJSONObject("input") ?: JSONObject()
+                    return@runCatching BrainDecision.CallTool(name, jsonToMap(inputObj))
+                }
+            }
+            val textParts = buildString {
+                for (i in 0 until contentArr.length()) {
+                    val block = contentArr.getJSONObject(i)
+                    if (block.optString("type") == "text") {
+                        append(block.optString("text"))
+                    }
+                }
+            }.trim()
+            BrainDecision.Reply(textParts.ifBlank { "कमांड पूरा हुआ।" })
         }
     }
 

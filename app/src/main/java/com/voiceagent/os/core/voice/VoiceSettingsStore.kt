@@ -19,7 +19,8 @@ enum class TtsEngineMode(val label: String) {
 }
 
 enum class LlmProviderMode(val label: String) {
-    AUTO("Auto (DeepSeek / OpenRouter / Gemini पहले)"),
+    AUTO("Auto (Claude / DeepSeek / OpenRouter)"),
+    CLAUDE("Claude (Anthropic • Prompt Cache)"),
     DEEPSEEK("DeepSeek V3"),
     OPENROUTER("OpenRouter (FREE)"),
     CUSTOM_LOCAL("Ollama / Local PC"),
@@ -32,6 +33,8 @@ data class VoiceSettings(
     val groqApiKey: String = "",
     val geminiApiKey: String = "",
     val deepSeekApiKey: String = "",
+    val claudeApiKey: String = "",
+    val claudeModel: String = "claude-haiku-5-5",
     val openRouterApiKey: String = "",
     val customLlmUrl: String = "",
     val customLlmModel: String = "qwen2.5:7b",
@@ -62,6 +65,8 @@ object VoiceSettingsStore {
     private const val KEY_GROQ = "groq_api_key"
     private const val KEY_GEMINI = "gemini_api_key"
     private const val KEY_DEEPSEEK = "deepseek_api_key"
+    private const val KEY_CLAUDE = "claude_api_key"
+    private const val KEY_CLAUDE_MODEL = "claude_model"
     private const val KEY_OPENROUTER = "openrouter_api_key"
     private const val KEY_CUSTOM_LLM_URL = "custom_llm_url"
     private const val KEY_CUSTOM_LLM_MODEL = "custom_llm_model"
@@ -96,6 +101,8 @@ object VoiceSettingsStore {
             groqApiKey = prefs.getString(KEY_GROQ, "") ?: "",
             geminiApiKey = prefs.getString(KEY_GEMINI, "") ?: "",
             deepSeekApiKey = prefs.getString(KEY_DEEPSEEK, "") ?: "",
+            claudeApiKey = prefs.getString(KEY_CLAUDE, "") ?: "",
+            claudeModel = prefs.getString(KEY_CLAUDE_MODEL, "claude-haiku-5-5")?.ifBlank { "claude-haiku-5-5" } ?: "claude-haiku-5-5",
             openRouterApiKey = prefs.getString(KEY_OPENROUTER, "") ?: "",
             customLlmUrl = prefs.getString(KEY_CUSTOM_LLM_URL, "") ?: "",
             customLlmModel = prefs.getString(KEY_CUSTOM_LLM_MODEL, "qwen2.5:7b")?.ifBlank { "qwen2.5:7b" } ?: "qwen2.5:7b",
@@ -132,6 +139,8 @@ object VoiceSettingsStore {
             .putString(KEY_GROQ, settings.groqApiKey.trim())
             .putString(KEY_GEMINI, settings.geminiApiKey.trim())
             .putString(KEY_DEEPSEEK, settings.deepSeekApiKey.trim())
+            .putString(KEY_CLAUDE, settings.claudeApiKey.trim())
+            .putString(KEY_CLAUDE_MODEL, settings.claudeModel.trim().ifBlank { "claude-haiku-5-5" })
             .putString(KEY_OPENROUTER, settings.openRouterApiKey.trim())
             .putString(KEY_CUSTOM_LLM_URL, settings.customLlmUrl.trim().trimEnd('/'))
             .putString(KEY_CUSTOM_LLM_MODEL, settings.customLlmModel.trim().ifBlank { "qwen2.5:7b" })

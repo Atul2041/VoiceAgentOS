@@ -1,7 +1,7 @@
 package com.voiceagent.os.core.tools
 
 import android.content.Context
-import com.voiceagent.os.core.agent.SubAgentCodingOrchestrator
+import com.voiceagent.os.core.agent.AuraCodeAgent
 import com.voiceagent.os.core.studio.AppStudioManager
 import com.voiceagent.os.core.voice.VoiceSettingsStore
 
@@ -11,10 +11,10 @@ class BuildAppWithSubAgentsTool(
 ) : AgentTool {
     override val name = "build_app_with_subagents"
     override val description =
-        "PRIMARY APP BUILDER: Always use this tool whenever the user asks to build, create, or code ANY app, game, calculator, tool, or website. Spawns 3 coding sub-agents (Architect -> Coder -> Reviewer) to plan, code, verify, and launch a complete working app in AURA Dev Studio."
+        "PRIMARY APP BUILDER (AURA Code — Claude Code-style): Always use this tool whenever the user asks to build, create, edit, fix, or code ANY app, game, calculator, tool, or website. Runs an autonomous file-tool agent loop (list_files → read_file → write_file/edit_file → check_project → finish_project) using free/cheap LLMs."
     override val category = ToolCategory.AUTOMATION
     override val parameters = listOf(
-        ToolParameter("idea", "string", "Detailed description of the app, game, or tool to build", required = true),
+        ToolParameter("idea", "string", "Detailed description of the app or edit requested", required = true),
         ToolParameter("app_name", "string", "Short slug name like calculator, todo_app, snake_game", required = true),
         ToolParameter("title", "string", "Human-readable app title", required = true)
     )
@@ -26,13 +26,14 @@ class BuildAppWithSubAgentsTool(
         if (idea.isBlank()) return ToolResult(false, "कृपया बताएं कि कौन-सा ऐप बनाना है।")
 
         val settings = VoiceSettingsStore.load(context)
-        val result = SubAgentCodingOrchestrator.buildAppWithSubAgents(
+        val result = AuraCodeAgent.runTask(
             context = context,
-            userIdea = idea,
+            prompt = idea,
             appSlug = appName,
             appTitle = title,
             settings = settings,
-            onProgress = onProgress
+            onProgress = onProgress,
+            onAppReady = { onAppBuilt() }
         )
         return result.fold(
             onSuccess = { msg ->
@@ -40,7 +41,7 @@ class BuildAppWithSubAgentsTool(
                 ToolResult(true, msg)
             },
             onFailure = { err ->
-                ToolResult(false, "कोडिंग सब-एजेंट त्रुटि: ${err.localizedMessage}")
+                ToolResult(false, "AURA Code त्रुटि: ${err.localizedMessage}")
             }
         )
     }

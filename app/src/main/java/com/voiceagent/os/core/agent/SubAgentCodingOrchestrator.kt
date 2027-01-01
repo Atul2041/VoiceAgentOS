@@ -139,6 +139,7 @@ object SubAgentCodingOrchestrator {
         maxTokens: Int
     ): Result<String> = runCatching {
         val provider = when (settings.llmMode) {
+            LlmProviderMode.CLAUDE -> if (settings.claudeApiKey.isNotBlank()) LlmProviderMode.CLAUDE else null
             LlmProviderMode.DEEPSEEK -> if (settings.deepSeekApiKey.isNotBlank()) LlmProviderMode.DEEPSEEK else null
             LlmProviderMode.OPENROUTER -> if (settings.openRouterApiKey.isNotBlank()) LlmProviderMode.OPENROUTER else null
             LlmProviderMode.CUSTOM_LOCAL -> if (settings.customLlmUrl.isNotBlank()) LlmProviderMode.CUSTOM_LOCAL else null
@@ -146,6 +147,7 @@ object SubAgentCodingOrchestrator {
             LlmProviderMode.GROQ -> if (settings.groqApiKey.isNotBlank()) LlmProviderMode.GROQ else null
             LlmProviderMode.OPENAI -> if (settings.openAiApiKey.isNotBlank()) LlmProviderMode.OPENAI else null
             LlmProviderMode.AUTO -> when {
+                settings.claudeApiKey.isNotBlank() -> LlmProviderMode.CLAUDE
                 settings.deepSeekApiKey.isNotBlank() -> LlmProviderMode.DEEPSEEK
                 settings.openRouterApiKey.isNotBlank() -> LlmProviderMode.OPENROUTER
                 settings.geminiApiKey.isNotBlank() -> LlmProviderMode.GEMINI
@@ -156,7 +158,42 @@ object SubAgentCodingOrchestrator {
             }
         } ?: throw IllegalStateException("कोई AI Brain API Key सेव नहीं है।")
 
-        if (provider == LlmProviderMode.GEMINI) {
+        if (provider == LlmProviderMode.CLAUDE) {
+            val payload = JSONObject()
+                .put("model", settings.claudeModel.trim().ifBlank { "claude-haiku-5-5" })
+                .put("max_tokens", maxTokens)
+                .put(
+                    "system",
+                    JSONArray().put(
+                        JSONObject()
+                            .put("type", "text")
+                            .put("text", system)
+                            .put("cache_control", JSONObject().put("type", "ephemeral"))
+                    )
+                )
+                .put(
+                    "messages",
+                    JSONArray().put(JSONObject().put("role", "user").put("content", user))
+                )
+            val req = Request.Builder()
+                .url("https://api.anthropic.com/v1/messages")
+                .header("x-api-key", settings.claudeApiKey.trim())
+                .header("anthropic-version", "2023-06-01")
+                .header("content-type", "application/json")
+                .post(payload.toString().toRequestBody("application/json".toMediaType()))
+                .build()
+            client.newCall(req).execute().use { resp ->
+                val raw = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) throw IllegalStateException("Claude (${resp.code}): ${raw.take(140)}")
+                val content = JSONObject(raw).getJSONArray("content")
+                buildString {
+                    for (i in 0 until content.length()) {
+                        val b = content.getJSONObject(i)
+                        if (b.optString("type") == "text") append(b.optString("text"))
+                    }
+                }
+            }
+        } else if (provider == LlmProviderMode.GEMINI) {
             val payload = JSONObject()
                 .put(
                     "systemInstruction",

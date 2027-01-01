@@ -1001,6 +1001,8 @@ private fun ProVoiceSettingsTab(
 ) {
     var geminiKey by remember(currentSettings) { mutableStateOf(currentSettings.geminiApiKey) }
     var deepSeekKey by remember(currentSettings) { mutableStateOf(currentSettings.deepSeekApiKey) }
+    var claudeKey by remember(currentSettings) { mutableStateOf(currentSettings.claudeApiKey) }
+    var claudeModel by remember(currentSettings) { mutableStateOf(currentSettings.claudeModel) }
     var groqKey by remember(currentSettings) { mutableStateOf(currentSettings.groqApiKey) }
     var cartesiaKey by remember(currentSettings) { mutableStateOf(currentSettings.cartesiaApiKey) }
     var cartesiaVoiceId by remember(currentSettings) { mutableStateOf(currentSettings.cartesiaVoiceId) }
@@ -1106,12 +1108,14 @@ private fun ProVoiceSettingsTab(
 
         item {
             val activeBrain = when {
+                llmMode == LlmProviderMode.CLAUDE && claudeKey.isNotBlank() -> "$claudeModel (Cache) ✓"
                 llmMode == LlmProviderMode.DEEPSEEK && deepSeekKey.isNotBlank() -> "DeepSeek V3 ✓"
                 llmMode == LlmProviderMode.OPENROUTER && openRouterKey.isNotBlank() -> "OpenRouter (FREE) ✓"
                 llmMode == LlmProviderMode.CUSTOM_LOCAL && customLlmUrl.isNotBlank() -> "Ollama Local ($customLlmModel) ✓"
                 llmMode == LlmProviderMode.GEMINI && geminiKey.isNotBlank() -> "Gemini 2.5 ✓"
                 llmMode == LlmProviderMode.GROQ && groqKey.isNotBlank() -> "Groq Llama 3.3 ✓"
                 llmMode == LlmProviderMode.OPENAI && openAiKey.isNotBlank() -> "GPT-4o Mini ✓"
+                llmMode == LlmProviderMode.AUTO && claudeKey.isNotBlank() -> "$claudeModel (Auto • Cache) ✓"
                 llmMode == LlmProviderMode.AUTO && deepSeekKey.isNotBlank() -> "DeepSeek V3 (Auto) ✓"
                 llmMode == LlmProviderMode.AUTO && openRouterKey.isNotBlank() -> "OpenRouter Free (Auto) ✓"
                 llmMode == LlmProviderMode.AUTO && geminiKey.isNotBlank() -> "Gemini 2.5 (Auto) ✓"
@@ -1147,22 +1151,49 @@ private fun ProVoiceSettingsTab(
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text(
-                        text = "1. AI Brain API Keys (DeepSeek / FREE OpenRouter / Ollama)",
+                        text = "1. AI Brain API Keys (Claude Prompt Cache / DeepSeek / FREE)",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.tertiary
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "मुफ़्त चलाने के लिए OpenRouter Free Key या लोकल PC Ollama URL डालें।",
+                        text = "Claude Haiku 5.5 + Prompt Caching (~90% सस्ता इनपुट) सबसे ज़्यादा टोकन बचाता है।",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     OutlinedTextField(
+                        value = claudeKey,
+                        onValueChange = { claudeKey = it },
+                        label = { Text("Anthropic Claude API Key (sk-ant-...) — Prompt Cache") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val claudeModels = listOf(
+                            "claude-haiku-5-5" to "Haiku 5.5 ($0.10/M • सबसे सस्ता)",
+                            "claude-sonnet-5-6" to "Sonnet 5.6 (Pro Coding)",
+                            "claude-opus-5-6" to "Opus 5.6 (Max)"
+                        )
+                        items(claudeModels) { (id, label) ->
+                            FilterChip(
+                                selected = claudeModel == id,
+                                onClick = {
+                                    claudeModel = id
+                                    onSave(currentSettings.copy(claudeApiKey = claudeKey, claudeModel = id))
+                                },
+                                label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
                         value = deepSeekKey,
                         onValueChange = { deepSeekKey = it },
-                        label = { Text("DeepSeek API Key (sk-...) — Priority #1") },
+                        label = { Text("DeepSeek API Key (sk-...)") },
                         visualTransformation = PasswordVisualTransformation(),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
@@ -1359,6 +1390,8 @@ private fun ProVoiceSettingsTab(
                                 groqApiKey = groqKey,
                                 geminiApiKey = geminiKey,
                                 deepSeekApiKey = deepSeekKey,
+                                claudeApiKey = claudeKey,
+                                claudeModel = claudeModel,
                                 openRouterApiKey = openRouterKey,
                                 customLlmUrl = customLlmUrl,
                                 customLlmModel = customLlmModel,

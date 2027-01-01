@@ -294,4 +294,39 @@ object ToolRegistry {
     fun toGeminiFunctionsArray(): JSONArray = JSONArray().apply {
         tools.values.forEach { put(it.toGeminiFunctionJson()) }
     }
+
+    /**
+     * Converts tools to Anthropic Messages API format with `cache_control: ephemeral`
+     * on the last tool so all 110 tool definitions are cached across turns (~90% input savings).
+     */
+    fun toAnthropicToolsArray(): JSONArray = JSONArray().apply {
+        val list = tools.values.toList()
+        list.forEachIndexed { idx, tool ->
+            val props = JSONObject()
+            val requiredArr = JSONArray()
+            for (p in tool.parameters) {
+                val pObj = JSONObject()
+                    .put("type", p.type)
+                    .put("description", p.description)
+                if (p.enumValues.isNotEmpty()) {
+                    pObj.put("enum", JSONArray(p.enumValues))
+                }
+                props.put(p.name, pObj)
+                if (p.required) requiredArr.put(p.name)
+            }
+            val schema = JSONObject()
+                .put("type", "object")
+                .put("properties", props)
+            if (requiredArr.length() > 0) schema.put("required", requiredArr)
+
+            val toolObj = JSONObject()
+                .put("name", tool.name)
+                .put("description", tool.description)
+                .put("input_schema", schema)
+            if (idx == list.lastIndex) {
+                toolObj.put("cache_control", JSONObject().put("type", "ephemeral"))
+            }
+            put(toolObj)
+        }
+    }
 }
