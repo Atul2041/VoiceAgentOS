@@ -79,22 +79,35 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Verify pre-installed Android SDK 35
+        run: |
+          SDK_ROOT="${'$'}{ANDROID_HOME:-${'$'}ANDROID_SDK_ROOT}"
+          if [ -z "${'$'}SDK_ROOT" ] && [ -d "/usr/local/lib/android/sdk" ]; then
+            SDK_ROOT="/usr/local/lib/android/sdk"
+          fi
+          echo "Using ANDROID_HOME=${'$'}SDK_ROOT"
+          echo "ANDROID_HOME=${'$'}SDK_ROOT" >> "${'$'}GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${'$'}SDK_ROOT" >> "${'$'}GITHUB_ENV"
+          SDKMANAGER="${'$'}SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "${'$'}SDKMANAGER" ]; then
+            echo "${'$'}SDK_ROOT/cmdline-tools/latest/bin" >> "${'$'}GITHUB_PATH"
+            echo "${'$'}SDK_ROOT/platform-tools" >> "${'$'}GITHUB_PATH"
+            yes | "${'$'}SDKMANAGER" --licenses > /dev/null 2>&1 || true
+            if [ ! -d "${'$'}SDK_ROOT/platforms/android-35" ] || [ ! -d "${'$'}SDK_ROOT/build-tools/35.0.0" ]; then
+              "${'$'}SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+            fi
+          fi
+          ls -la "${'$'}SDK_ROOT/platforms" "${'$'}SDK_ROOT/build-tools" || true
 
       - name: Set up Gradle 8.8
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.8"
 
-      - name: Install Android SDK 35 platform and build-tools
-        run: |
-          yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
-
       - name: Build Debug APK
         working-directory: ${'$'}{{ inputs.project_path }}
         run: |
+          echo "sdk.dir=${'$'}ANDROID_HOME" > local.properties
           if [ -f "./gradlew" ]; then
             chmod +x ./gradlew
             ./gradlew assembleDebug --no-daemon --stacktrace
@@ -366,7 +379,12 @@ jobs:
         }
 
         if (!files.contains("app/src/main/res/values/strings.xml")) {
-            val safeTitle = title.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            val safeTitle = title
+                .replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;")
+                .replace("'", "\\'")
             AppStudioManager.writeProjectFile(
                 context,
                 cleanSlug,
@@ -401,12 +419,15 @@ jobs:
                 """
                 <?xml version="1.0" encoding="utf-8"?>
                 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+                    <uses-permission android:name="android.permission.INTERNET" />
                     <application
                         android:label="@string/app_name"
+                        android:usesCleartextTraffic="true"
                         android:theme="@style/Theme.AuraGenerated">
                         <activity
                             android:name=".MainActivity"
-                            android:exported="true">
+                            android:exported="true"
+                            android:configChanges="orientation|screenSize|keyboardHidden">
                             <intent-filter>
                                 <action android:name="android.intent.action.MAIN" />
                                 <category android:name="android.intent.category.LAUNCHER" />
@@ -419,8 +440,10 @@ jobs:
         }
 
         // If AI placed MainActivity.kt at project root instead of app/src/main/java/<pkg>/MainActivity.kt
-        val hasAppMain = AppStudioManager.listProjectFiles(context, cleanSlug)
-            .any { it.startsWith("app/src/main/") && (it.endsWith("MainActivity.kt") || it.endsWith("MainActivity.java")) }
+        val currentFiles = AppStudioManager.listProjectFiles(context, cleanSlug)
+        val hasAppMain = currentFiles.any {
+            it.startsWith("app/src/main/") && (it.endsWith("MainActivity.kt") || it.endsWith("MainActivity.java"))
+        }
         if (!hasAppMain) {
             val rootMain = AppStudioManager.readProjectFile(context, cleanSlug, "MainActivity.kt")
                 ?: AppStudioManager.readProjectFile(context, cleanSlug, "Main.kt")
@@ -430,6 +453,66 @@ jobs:
                 val pkgPath = targetPkg.replace('.', '/')
                 val content = if (pkgLine == null) "package $targetPkg\n\n$rootMain" else rootMain
                 AppStudioManager.writeProjectFile(context, cleanSlug, "app/src/main/java/$pkgPath/MainActivity.kt", content)
+            } else if (currentFiles.contains("index.html")) {
+                // Auto-wrap Web / Ghost HTML projects into a real fullscreen Android WebView APK!
+                val webExts = setOf("html", "htm", "css", "js", "json", "svg", "png", "jpg", "jpeg", "webp", "woff2")
+                val projectDir = AppStudioManager.projectDir(context, cleanSlug)
+                currentFiles.forEach { rel ->
+                    if (rel.startsWith("app/") || rel.startsWith("gradle/") || rel == "meta.json") return@forEach
+                    val ext = rel.substringAfterLast('.', "").lowercase()
+                    if (ext in webExts) {
+                        val srcFile = File(projectDir, rel)
+                        val destFile = File(projectDir, "app/src/main/assets/$rel")
+                        if (srcFile.exists() && srcFile.isFile && srcFile.length() <= 512_000L) {
+                            destFile.parentFile?.mkdirs()
+                            srcFile.copyTo(destFile, overwrite = true)
+                        }
+                    }
+                }
+                val pkgPath = pkg.replace('.', '/')
+                val webWrapperKt = """
+                    package $pkg
+
+                    import android.annotation.SuppressLint
+                    import android.app.Activity
+                    import android.graphics.Color
+                    import android.os.Bundle
+                    import android.webkit.WebChromeClient
+                    import android.webkit.WebView
+                    import android.webkit.WebViewClient
+
+                    class MainActivity : Activity() {
+                        private lateinit var webView: WebView
+
+                        @SuppressLint("SetJavaScriptEnabled")
+                        override fun onCreate(savedInstanceState: Bundle?) {
+                            super.onCreate(savedInstanceState)
+                            webView = WebView(this).apply {
+                                setBackgroundColor(Color.parseColor("#0B1120"))
+                                settings.javaScriptEnabled = true
+                                settings.domStorageEnabled = true
+                                settings.allowFileAccess = true
+                                settings.databaseEnabled = true
+                                settings.useWideViewPort = true
+                                settings.loadWithOverviewMode = true
+                                webViewClient = WebViewClient()
+                                webChromeClient = WebChromeClient()
+                                loadUrl("file:///android_asset/index.html")
+                            }
+                            setContentView(webView)
+                        }
+
+                        @Deprecated("Deprecated in Java")
+                        override fun onBackPressed() {
+                            if (this::webView.isInitialized && webView.canGoBack()) {
+                                webView.goBack()
+                            } else {
+                                super.onBackPressed()
+                            }
+                        }
+                    }
+                """.trimIndent() + "\n"
+                AppStudioManager.writeProjectFile(context, cleanSlug, "app/src/main/java/$pkgPath/MainActivity.kt", webWrapperKt)
             }
         }
     }

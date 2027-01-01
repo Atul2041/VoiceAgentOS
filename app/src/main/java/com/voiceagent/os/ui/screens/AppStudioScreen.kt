@@ -995,12 +995,26 @@ private fun CloudApkPanel(
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
                         ) { Text("Setup Repo + Workflow", fontSize = 11.sp, maxLines = 1) }
                     }
-                    TextButton(
-                        onClick = {
-                            clipboard.setText(AnnotatedString(GitHubApkBuilder.WORKFLOW_YAML))
-                            infoMsg = "Workflow YAML कॉपी हो गया (.github/workflows/aura-apk-builder.yml)।"
-                        }
-                    ) { Text("Copy Workflow YAML (मैन्युअल विकल्प)", fontSize = 11.sp) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(
+                            onClick = {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(
+                                            Intent.ACTION_VIEW,
+                                            Uri.parse("https://github.com/settings/tokens/new?description=AURA%20AI&scopes=repo,workflow")
+                                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                }
+                            }
+                        ) { Text("1-Tap Token Page", fontSize = 11.sp, color = Color(0xFF38BDF8)) }
+                        TextButton(
+                            onClick = {
+                                clipboard.setText(AnnotatedString(GitHubApkBuilder.WORKFLOW_YAML))
+                                infoMsg = "Workflow YAML कॉपी हो गया (.github/workflows/aura-apk-builder.yml)।"
+                            }
+                        ) { Text("Copy YAML", fontSize = 11.sp) }
+                    }
                     if (infoMsg.isNotBlank()) {
                         Text(infoMsg, fontSize = 11.sp, color = Color(0xFF34D399))
                     }
@@ -1021,20 +1035,31 @@ private fun CloudApkPanel(
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
+                    Text(
+                        text = "Android Kotlin (नेेटिव) और Web HTML (ऑटो WebView रैपर) — दोनों अब असली APK बनते हैं।",
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     Spacer(modifier = Modifier.height(6.dp))
                     if (androidCandidates.isEmpty()) {
                         Text(
-                            text = "पहले 'AURA Code' में जाकर 'Android Kotlin' चुनें और कोई ऐप बनाएं।",
+                            text = "पहले 'AURA Code' में जाकर 'Android Kotlin' या 'Web' चुनें और कोई ऐप बनाएं।",
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     } else {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             items(androidCandidates, key = { it.id }) { app ->
+                                val tag = when (app.projectType) {
+                                    "kotlin_android" -> "Kotlin APK"
+                                    "web" -> "Web→APK"
+                                    else -> app.projectType
+                                }
+                                val shortTitle = app.title.take(26) + if (app.title.length > 26) "…" else ""
                                 FilterChip(
                                     selected = selectedSlug == app.id,
                                     onClick = { selectedSlug = app.id },
-                                    label = { Text("${app.title} (${app.projectType})", fontSize = 11.sp) }
+                                    label = { Text("$shortTitle [$tag]", fontSize = 11.sp, maxLines = 1) }
                                 )
                             }
                         }
