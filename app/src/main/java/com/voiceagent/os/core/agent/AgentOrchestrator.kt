@@ -73,9 +73,10 @@ class AgentOrchestrator(
             val decisionResult = AiBrainClient.think(context, history, settings)
             if (decisionResult.isFailure) {
                 val err = decisionResult.exceptionOrNull()?.localizedMessage ?: "AI Brain error"
-                onLog("System", "AI Brain Fallback: $err")
-                val lastUser = history.lastOrNull { it.role == "user" }?.content.orEmpty()
-                runLocalFallback(lastUser)
+                val cleanErr = "AI Brain त्रुटि: $err"
+                onLog("System", cleanErr)
+                onIdle()
+                onSpeak("AI कनेक्शन में समस्या आई है, कृपया स्क्रीन पर त्रुटि देखें।")
                 return
             }
 
@@ -242,7 +243,7 @@ class AgentOrchestrator(
             }
         }
 
-        val reply = "मैंने सुना: \"$text\"। Pro AI सेटिंग्स में Gemini या Groq की API Key डालें ताकि मैं हर काम खुद समझकर कर सकूँ!"
+        val reply = "कृपया Pro AI सेटिंग्स में DeepSeek या कोई AI Brain API Key सेव करें।"
         onLog("AURA AI", reply)
         onIdle()
         onSpeak(reply)

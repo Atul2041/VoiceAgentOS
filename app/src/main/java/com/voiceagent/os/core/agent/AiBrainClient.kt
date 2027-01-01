@@ -33,13 +33,13 @@ object AiBrainClient {
         .build()
 
     private const val SYSTEM_PROMPT = """
-You are AURA AI, a world-class, helpful, concise Android AI assistant, Mobile Controller, and Autonomous App Builder.
-- Reply in natural Hindi / Hinglish (or English if the user speaks English).
-- Keep spoken replies short (1-2 sentences) so Text-to-Speech sounds crisp and natural.
-- Whenever the user asks to perform an action on the phone, ALWAYS call the matching tool from your tools list instead of guessing.
-- For on-screen UI automation (Phase 5), you can use `read_screen`, `tap_screen_text`, `type_on_screen`, `scroll_screen`, `press_back`, `press_home`, `open_notifications_panel`, `take_screenshot`.
-- Whenever the user asks you to CREATE, BUILD, or CODE an app, game, calculator, tracker, or website, ALWAYS call `build_mini_app` with a clean `app_name`, `title`, and complete, self-contained, mobile-responsive HTML5+CSS3+JavaScript `html_code` (dark sleek UI, touch-friendly buttons, working logic).
-- After receiving a tool result, summarize the outcome clearly for the user.
+You are AURA AI, a sharp, professional Android AI assistant and app builder.
+- Answer ONLY what the user asked, concisely and directly (1-3 sentences unless more detail is requested).
+- Never use filler phrases like "मैंने सुना" or unnecessary chatter.
+- Match the user's language (Hindi, Hinglish, or English).
+- When a phone action is requested, call the appropriate tool immediately.
+- For UI automation, use `read_screen`, `tap_screen_text`, `type_on_screen`, `scroll_screen`, `press_back`, `press_home`, `open_notifications_panel`, `take_screenshot`.
+- When asked to create/build an app, game, or script, call `build_mini_app` or `create_content_pipeline`.
 """
 
     private fun buildSystemPrompt(context: android.content.Context, latestUserText: String): String {
@@ -82,24 +82,24 @@ You are AURA AI, a world-class, helpful, concise Android AI assistant, Mobile Co
         val dynamicPrompt = buildSystemPrompt(context, latestUserText)
         val provider = resolveProvider(settings)
         when (provider) {
-            LlmProviderMode.GEMINI -> callGemini(dynamicPrompt, history, settings.geminiApiKey)
             LlmProviderMode.DEEPSEEK -> callOpenAiCompatible(
                 url = "https://api.deepseek.com/chat/completions",
-                apiKey = settings.deepSeekApiKey,
+                apiKey = settings.deepSeekApiKey.trim(),
                 model = "deepseek-chat",
                 systemPrompt = dynamicPrompt,
                 history = history
             )
+            LlmProviderMode.GEMINI -> callGemini(dynamicPrompt, history, settings.geminiApiKey.trim())
             LlmProviderMode.GROQ -> callOpenAiCompatible(
                 url = "https://api.groq.com/openai/v1/chat/completions",
-                apiKey = settings.groqApiKey,
+                apiKey = settings.groqApiKey.trim(),
                 model = "llama-3.3-70b-versatile",
                 systemPrompt = dynamicPrompt,
                 history = history
             )
             LlmProviderMode.OPENAI -> callOpenAiCompatible(
                 url = "https://api.openai.com/v1/chat/completions",
-                apiKey = settings.openAiApiKey,
+                apiKey = settings.openAiApiKey.trim(),
                 model = "gpt-4o-mini",
                 systemPrompt = dynamicPrompt,
                 history = history
@@ -109,20 +109,20 @@ You are AURA AI, a world-class, helpful, concise Android AI assistant, Mobile Co
     }
 
     fun hasAnyBrainKey(settings: VoiceSettings): Boolean =
-        settings.geminiApiKey.isNotBlank() ||
-            settings.deepSeekApiKey.isNotBlank() ||
+        settings.deepSeekApiKey.isNotBlank() ||
+            settings.geminiApiKey.isNotBlank() ||
             settings.groqApiKey.isNotBlank() ||
             settings.openAiApiKey.isNotBlank()
 
     private fun resolveProvider(settings: VoiceSettings): LlmProviderMode? {
         return when (settings.llmMode) {
-            LlmProviderMode.GEMINI -> if (settings.geminiApiKey.isNotBlank()) LlmProviderMode.GEMINI else null
             LlmProviderMode.DEEPSEEK -> if (settings.deepSeekApiKey.isNotBlank()) LlmProviderMode.DEEPSEEK else null
+            LlmProviderMode.GEMINI -> if (settings.geminiApiKey.isNotBlank()) LlmProviderMode.GEMINI else null
             LlmProviderMode.GROQ -> if (settings.groqApiKey.isNotBlank()) LlmProviderMode.GROQ else null
             LlmProviderMode.OPENAI -> if (settings.openAiApiKey.isNotBlank()) LlmProviderMode.OPENAI else null
             LlmProviderMode.AUTO -> when {
-                settings.geminiApiKey.isNotBlank() -> LlmProviderMode.GEMINI
                 settings.deepSeekApiKey.isNotBlank() -> LlmProviderMode.DEEPSEEK
+                settings.geminiApiKey.isNotBlank() -> LlmProviderMode.GEMINI
                 settings.groqApiKey.isNotBlank() -> LlmProviderMode.GROQ
                 settings.openAiApiKey.isNotBlank() -> LlmProviderMode.OPENAI
                 else -> null
@@ -167,7 +167,7 @@ You are AURA AI, a world-class, helpful, concise Android AI assistant, Mobile Co
         client.newCall(request).execute().use { response ->
             val raw = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
-                throw IllegalStateException("LLM (${response.code}): ${raw.take(140)}")
+                throw IllegalStateException("API (${response.code}): ${raw.take(160)}")
             }
             val msg = JSONObject(raw)
                 .getJSONArray("choices")
@@ -181,7 +181,8 @@ You are AURA AI, a world-class, helpful, concise Android AI assistant, Mobile Co
                 val argsStr = fn.optString("arguments", "{}")
                 BrainDecision.CallTool(name, jsonToMap(JSONObject(argsStr)))
             } else {
-                BrainDecision.Reply(msg.optString("content", "").trim())
+                val text = if (msg.isNull("content")) "" else msg.optString("content", "").trim()
+                BrainDecision.Reply(text.ifBlank { "कमांड पूरा हुआ।" })
             }
         }
     }

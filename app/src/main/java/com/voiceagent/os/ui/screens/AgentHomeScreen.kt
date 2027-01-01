@@ -384,18 +384,72 @@ private fun AgentConsoleTab(
         AgentState.IDLE -> MaterialTheme.colorScheme.primary
     }
 
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var ramUsedPct by remember { mutableStateOf(0.45f) }
+    var batteryPct by remember { mutableStateOf(80) }
+    var storageUsedPct by remember { mutableStateOf(0.4f) }
+
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        while (true) {
+            runCatching {
+                val am = context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+                val mi = android.app.ActivityManager.MemoryInfo()
+                am.getMemoryInfo(mi)
+                if (mi.totalMem > 0) {
+                    ramUsedPct = 1f - (mi.availMem.toFloat() / mi.totalMem.toFloat())
+                }
+                val batIntent = context.registerReceiver(
+                    null,
+                    android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)
+                )
+                val lvl = batIntent?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
+                val scl = batIntent?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100) ?: 100
+                if (lvl >= 0 && scl > 0) batteryPct = (lvl * 100) / scl
+
+                val stat = android.os.StatFs(android.os.Environment.getDataDirectory().path)
+                if (stat.blockCountLong > 0) {
+                    storageUsedPct = 1f - (stat.availableBlocksLong.toFloat() / stat.blockCountLong.toFloat())
+                }
+            }
+            kotlinx.coroutines.delay(5000L)
+        }
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        // Maya AI HUD Live Telemetry Strip (RAM, BAT, STR)
+        com.voiceagent.os.ui.components.MayaHudTelemetryBar(
+            ramUsedPct = ramUsedPct,
+            batteryPct = batteryPct,
+            storageUsedPct = storageUsedPct,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp)
+        )
+
+        Spacer(modifier = Modifier.height(4.dp))
+
         // Center Human-like AURA AI Character
         AuraCharacterView(
             agentState = agentState,
             rmsLevel = rmsLevel,
-            modifier = Modifier.size(144.dp)
+            modifier = Modifier.size(132.dp)
         )
+
+        // Maya AI Neon Audio Spectrum Waveform
+        com.voiceagent.os.ui.components.MayaAudioWaveform(
+            agentState = agentState,
+            rmsLevel = rmsLevel,
+            modifier = Modifier
+                .fillMaxWidth(0.72f)
+                .height(24.dp)
+        )
+
+        Spacer(modifier = Modifier.height(4.dp))
 
         Text(
             text = if (partialTranscript.isNotBlank()) "“$partialTranscript”" else agentState.label,
@@ -736,24 +790,65 @@ private fun ProVoiceSettingsTab(
         contentPadding = PaddingValues(vertical = 12.dp)
     ) {
         item {
+            val activeBrain = when {
+                llmMode == LlmProviderMode.DEEPSEEK && deepSeekKey.isNotBlank() -> "DeepSeek V3 ✓"
+                llmMode == LlmProviderMode.GEMINI && geminiKey.isNotBlank() -> "Gemini 2.5 ✓"
+                llmMode == LlmProviderMode.GROQ && groqKey.isNotBlank() -> "Groq Llama 3.3 ✓"
+                llmMode == LlmProviderMode.OPENAI && openAiKey.isNotBlank() -> "GPT-4o Mini ✓"
+                llmMode == LlmProviderMode.AUTO && deepSeekKey.isNotBlank() -> "DeepSeek V3 (Auto) ✓"
+                llmMode == LlmProviderMode.AUTO && geminiKey.isNotBlank() -> "Gemini 2.5 (Auto) ✓"
+                llmMode == LlmProviderMode.AUTO && groqKey.isNotBlank() -> "Groq Llama 3.3 (Auto) ✓"
+                llmMode == LlmProviderMode.AUTO && openAiKey.isNotBlank() -> "GPT-4o Mini (Auto) ✓"
+                else -> "कोई Brain API Key नहीं"
+            }
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "सक्रिय ब्रेन: $activeBrain",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
+
+        item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 shape = RoundedCornerShape(14.dp)
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text(
-                        text = "AI Brain (स्मार्ट निर्णय और Self-Coding)",
+                        text = "1. AI Brain API Keys (DeepSeek को प्राथमिकता)",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.tertiary
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Google Gemini 2.5 Flash, DeepSeek V3 या Groq Llama 3.3 जोड़ें ताकि AURA AI आपकी हर बात समझकर काम और कोडिंग कर सके।",
+                        text = "DeepSeek V3 सबसे पहले चुना जाएगा। नीचे से कोई भी Brain चुन सकते हैं।",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = deepSeekKey,
+                        onValueChange = { deepSeekKey = it },
+                        label = { Text("DeepSeek API Key (sk-...) — Priority #1") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(
                         value = geminiKey,
                         onValueChange = { geminiKey = it },
@@ -764,9 +859,18 @@ private fun ProVoiceSettingsTab(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(
-                        value = deepSeekKey,
-                        onValueChange = { deepSeekKey = it },
-                        label = { Text("DeepSeek API Key (sk-...)") },
+                        value = groqKey,
+                        onValueChange = { groqKey = it },
+                        label = { Text("Groq API Key (gsk_... — Brain & Whisper STT)") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = openAiKey,
+                        onValueChange = { openAiKey = it },
+                        label = { Text("OpenAI API Key (sk-... — Brain & HD TTS)") },
                         visualTransformation = PasswordVisualTransformation(),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
@@ -792,27 +896,17 @@ private fun ProVoiceSettingsTab(
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text(
-                        text = "Pro STT (दुनिया का सबसे तेज़ सुनने वाला इंजन)",
+                        text = "2. Voice Engine (सुनना STT और बोलना TTS)",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Groq Whisper Large v3 Turbo: शोरगुल, हिंदी और Hinglish को 98%+ सटीकता से सुनता है।",
-                        style = MaterialTheme.typography.bodySmall,
+                        text = "STT (सुनने का इंजन — Groq Key ऊपर डालें):",
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = groqKey,
-                        onValueChange = { groqKey = it },
-                        label = { Text("Groq API Key (gsk_...)") },
-                        visualTransformation = PasswordVisualTransformation(),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(SttEngineMode.entries) { mode ->
                             FilterChip(
@@ -822,33 +916,11 @@ private fun ProVoiceSettingsTab(
                             )
                         }
                     }
-                }
-            }
-        }
-
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = RoundedCornerShape(14.dp)
-            ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Text(
-                        text = "Pro TTS (Cartesia Sonic / ElevenLabs / OpenAI)",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.secondary
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Cartesia AI Sonic 2 (Ultra-low latency), ElevenLabs Flash v2.5 या OpenAI HD TTS जोड़ें।",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                     Spacer(modifier = Modifier.height(10.dp))
                     OutlinedTextField(
                         value = cartesiaKey,
                         onValueChange = { cartesiaKey = it },
-                        label = { Text("Cartesia AI API Key (Sonic 2)") },
+                        label = { Text("Cartesia AI API Key (Sonic 2 TTS)") },
                         visualTransformation = PasswordVisualTransformation(),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
@@ -875,15 +947,6 @@ private fun ProVoiceSettingsTab(
                         value = elevenVoiceId,
                         onValueChange = { elevenVoiceId = it },
                         label = { Text("ElevenLabs Voice ID") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = openAiKey,
-                        onValueChange = { openAiKey = it },
-                        label = { Text("OpenAI API Key (वैकल्पिक — Brain & HD TTS)") },
-                        visualTransformation = PasswordVisualTransformation(),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )

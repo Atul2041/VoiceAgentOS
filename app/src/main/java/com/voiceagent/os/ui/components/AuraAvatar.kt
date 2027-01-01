@@ -9,12 +9,16 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -272,5 +276,124 @@ fun AuraCharacterView(
             size = Size(mouthW, mouthH),
             cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
         )
+    }
+}
+
+@Composable
+fun MayaAudioWaveform(
+    agentState: AgentState,
+    rmsLevel: Float,
+    modifier: Modifier = Modifier
+) {
+    val infinite = rememberInfiniteTransition(label = "mayaWave")
+    val phase by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 6.283f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(900, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "wavePhase"
+    )
+    val active = agentState == AgentState.LISTENING || agentState == AgentState.SPEAKING
+    val energy = when (agentState) {
+        AgentState.LISTENING -> (0.25f + rmsLevel * 0.75f)
+        AgentState.SPEAKING -> 0.7f
+        AgentState.THINKING -> 0.35f
+        AgentState.IDLE -> 0.12f
+    }
+
+    Canvas(modifier = modifier) {
+        val barCount = 24
+        val gap = size.width / (barCount * 2f)
+        val barW = gap
+        val cy = size.height / 2f
+        for (i in 0 until barCount) {
+            val norm = kotlin.math.sin(phase + i * 0.55f).toFloat()
+            val hFactor = if (active) (0.25f + kotlin.math.abs(norm) * energy) else 0.12f
+            val bh = (size.height * hFactor).coerceAtLeast(3.dp.toPx())
+            val x = i * (barW + gap) + gap / 2f
+            val color = Brush.verticalGradient(
+                colors = listOf(Color(0xFF38BDF8), Color(0xFF818CF8), Color(0xFF34D399))
+            )
+            drawRoundRect(
+                brush = color,
+                topLeft = Offset(x, cy - bh / 2f),
+                size = Size(barW, bh),
+                cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+            )
+        }
+    }
+}
+
+@Composable
+fun MayaHudTelemetryBar(
+    ramUsedPct: Float,
+    batteryPct: Int,
+    storageUsedPct: Float,
+    modifier: Modifier = Modifier
+) {
+    androidx.compose.foundation.layout.Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        HudMetricChip("RAM", "${(ramUsedPct * 100).toInt()}%", ramUsedPct, Modifier.weight(1f))
+        HudMetricChip("BAT", "$batteryPct%", batteryPct / 100f, Modifier.weight(1f), invertGood = true)
+        HudMetricChip("STR", "${(storageUsedPct * 100).toInt()}%", storageUsedPct, Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun HudMetricChip(
+    label: String,
+    valueText: String,
+    fraction: Float,
+    modifier: Modifier = Modifier,
+    invertGood: Boolean = false
+) {
+    val barColor = if (invertGood) {
+        when {
+            fraction > 0.5f -> Color(0xFF34D399)
+            fraction > 0.2f -> Color(0xFFFBBF24)
+            else -> Color(0xFFF87171)
+        }
+    } else {
+        when {
+            fraction < 0.65f -> Color(0xFF34D399)
+            fraction < 0.85f -> Color(0xFFFBBF24)
+            else -> Color(0xFFF87171)
+        }
+    }
+    Column(
+        modifier = modifier
+            .background(Color(0xFF0F172A), androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+            .border(
+                width = 1.dp,
+                color = Color(0xFF1E3A5F),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
+            )
+            .padding(horizontal = 8.dp, vertical = 5.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(text = label, fontSize = 10.sp, color = Color(0xFF94A3B8), fontWeight = FontWeight.Bold)
+            Text(text = valueText, fontSize = 10.sp, color = barColor, fontWeight = FontWeight.Bold)
+        }
+        Spacer(modifier = Modifier.height(3.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(3.dp)
+                .background(Color(0xFF1E293B), androidx.compose.foundation.shape.RoundedCornerShape(2.dp))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(fraction.coerceIn(0.05f, 1f))
+                    .height(3.dp)
+                    .background(barColor, androidx.compose.foundation.shape.RoundedCornerShape(2.dp))
+            )
+        }
     }
 }

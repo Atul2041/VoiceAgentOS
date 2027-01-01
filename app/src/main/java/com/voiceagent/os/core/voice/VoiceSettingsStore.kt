@@ -18,11 +18,11 @@ enum class TtsEngineMode(val label: String) {
 }
 
 enum class LlmProviderMode(val label: String) {
-    AUTO("Auto (Gemini / DeepSeek / Groq / OpenAI)"),
-    GEMINI("Google Gemini 2.5 Flash"),
+    AUTO("Auto (DeepSeek पहले)"),
     DEEPSEEK("DeepSeek V3"),
-    GROQ("Groq Llama 3.3 70B"),
-    OPENAI("OpenAI GPT-4o Mini")
+    GEMINI("Google Gemini 2.5"),
+    GROQ("Groq Llama 3.3"),
+    OPENAI("GPT-4o Mini")
 }
 
 data class VoiceSettings(
