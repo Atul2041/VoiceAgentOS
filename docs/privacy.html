@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy Policy — AURA AI</title>
+  <meta name="description" content="Privacy Policy describing how AURA AI handles device codes, local AI API keys, Android permissions, and payment processing.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="index.html" class="brand"><span class="brand-mark" aria-hidden="true">A</span><span>AURA AI</span></a>
+      <nav class="nav-links" aria-label="Navigation">
+        <a href="index.html">Home</a>
+        <a href="terms.html">Terms</a>
+        <a href="refund.html">Refunds</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="legal-main">
+    <div class="container">
+      <article class="legal-article">
+        <h1>Privacy Policy</h1>
+        <p class="legal-meta">Effective Date: January 1, 2027 · Contact: <a href="mailto:atuljethwa666@gmail.com">atuljethwa666@gmail.com</a></p>
+
+        <p>AURA AI respects your privacy. This policy explains what information is used when you install the AURA AI Android application, generate a payment request, or activate a license key.</p>
+
+        <h2>1. Data Stored Locally on Your Device</h2>
+        <p>Your voice preferences, conversation history, automation rules, and any third-party AI API keys you enter (such as DeepSeek, Gemini, Claude, or OpenAI) are stored locally on your Android device. AURA AI does not collect or sell those API keys.</p>
+
+        <h2>2. Device Code &amp; License Sync</h2>
+        <p>To enforce single-device licensing, AURA AI computes a one-way SHA-256 Device Code derived from the device's Android ID. When syncing license status online, the app queries a public SHA-256 hash (`AURA-PUB-v1:&lt;DEVICE_CODE&gt;`) so raw Device Codes are not published publicly.</p>
+
+        <h2>3. Payments &amp; Checkout</h2>
+        <p>When you open an encrypted 120-second payment QR/link, the request payload is encrypted using ECIES P-256 and AES-256-GCM. Financial card details, UPI credentials, billing addresses, and tax calculations are handled solely by our payment processor (Merchant of Record). AURA AI never receives or stores your card numbers or bank credentials.</p>
+
+        <h2>4. Android Permissions</h2>
+        <p>Optional automation tools (such as Accessibility, Microphone, SMS, Camera, or Install Unknown Apps) operate strictly after you grant permission inside Android Settings and are used solely to carry out commands you trigger.</p>
+
+        <h2>5. Contact &amp; Data Requests</h2>
+        <p>If you have privacy questions or wish to request revocation or removal of a license record, email <a href="mailto:atuljethwa666@gmail.com">atuljethwa666@gmail.com</a> with your order reference or Device Code.</p>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>© 2027 AURA AI</span>
+      <nav class="footer-links">
+        <a href="index.html">Home</a>
+        <a href="terms.html">Terms of Service</a>
+        <a href="refund.html">Refund Policy</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>
