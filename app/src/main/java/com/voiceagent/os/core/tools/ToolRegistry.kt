@@ -184,6 +184,16 @@ object ToolRegistry {
         // App Studio Tools
         register(ListGeneratedAppsTool())
         register(DeleteGeneratedAppTool())
+        // Phase 5 Accessibility UI Automation Tools
+        register(ReadScreenTool())
+        register(TapScreenTextTool())
+        register(TypeOnScreenTool())
+        register(ScrollScreenTool())
+        register(PressBackTool())
+        register(PressHomeTool())
+        register(OpenRecentsTool())
+        register(OpenNotificationsPanelTool())
+        register(TakeScreenshotTool())
     }
 
     fun registerAppStudioCallbacks(onOpenStudio: () -> Unit) {

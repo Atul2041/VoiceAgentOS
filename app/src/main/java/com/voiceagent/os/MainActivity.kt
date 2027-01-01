@@ -30,6 +30,7 @@ import com.voiceagent.os.core.voice.AgentLogEntry
 import com.voiceagent.os.core.voice.AgentState
 import com.voiceagent.os.core.voice.VoiceLanguage
 import com.voiceagent.os.core.voice.VoiceManager
+import com.voiceagent.os.ui.components.AuraSplashScreen
 import com.voiceagent.os.ui.screens.AgentHomeScreen
 import com.voiceagent.os.ui.theme.VoiceAgentTheme
 import kotlinx.coroutines.launch
@@ -44,8 +45,8 @@ class MainActivity : ComponentActivity() {
     private val logs = mutableStateListOf(
         AgentLogEntry(
             id = 1L,
-            speaker = "Agent",
-            text = "नमस्ते! Phase 4 + Self-Coding App Studio तैयार है (${ToolRegistry.count()} टूल्स)। अब आप काम भी करवा सकते हैं और बोलकर नए ऐप्स भी बनवा सकते हैं!"
+            speaker = "AURA AI",
+            text = "नमस्ते! मैं AURA AI हूँ (${ToolRegistry.count()} टूल्स सक्रिय)। नीचे माइक दबाकर कुछ भी बोलें — जैसे 'कैलकुलेटर बनाओ', 'स्क्रीन पढ़ो', या 'टॉर्च चालू करो'।"
         )
     )
 
@@ -85,6 +86,11 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             VoiceAgentTheme {
+                var showSplash by remember { mutableStateOf(true) }
+                if (showSplash) {
+                    AuraSplashScreen(onFinished = { showSplash = false })
+                    return@VoiceAgentTheme
+                }
                 val selectedTab by selectedTabState
                 val agentState by voiceManager.agentState.collectAsState()
                 val partialTranscript by voiceManager.partialTranscript.collectAsState()

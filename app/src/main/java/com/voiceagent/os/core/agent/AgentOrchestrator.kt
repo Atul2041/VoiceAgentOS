@@ -118,6 +118,14 @@ class AgentOrchestrator(
     private suspend fun runLocalFallback(text: String) {
         val lower = text.lowercase()
         val (toolName, params) = when {
+            (lower.contains("calculator") || lower.contains("कैलकुलेटर")) &&
+                (lower.contains("build") || lower.contains("create") || lower.contains("बना")) ->
+                "build_mini_app" to mapOf(
+                    "app_name" to "aura_calculator",
+                    "title" to "AURA Calculator",
+                    "html_code" to OFFLINE_CALC_HTML
+                )
+
             (lower.contains("torch") || lower.contains("flash") || lower.contains("टॉर्च")) &&
                 (lower.contains("off") || lower.contains("बंद")) ->
                 "toggle_torch" to mapOf("enable" to false)
@@ -128,11 +136,35 @@ class AgentOrchestrator(
             lower.contains("battery") || lower.contains("बैटरी") ->
                 "get_battery_info" to emptyMap()
 
+            lower.contains("storage") || lower.contains("स्टोरेज") ->
+                "get_storage_info" to emptyMap()
+
+            lower.contains("ram") || lower.contains("मेमोरी") ->
+                "get_ram_info" to emptyMap()
+
             lower.contains("time") || lower.contains("date") || lower.contains("समय") || lower.contains("तारीख") ->
                 "get_current_time_date" to emptyMap()
 
             lower.contains("camera") || lower.contains("कैमरा") ->
                 "open_camera" to emptyMap()
+
+            lower.contains("screenshot") || lower.contains("स्क्रीनशॉट") ->
+                "take_screenshot" to emptyMap()
+
+            lower.contains("read screen") || lower.contains("स्क्रीन पढ़") ->
+                "read_screen" to emptyMap()
+
+            lower.contains("scroll down") || lower.contains("नीचे स्क्रॉल") ->
+                "scroll_screen" to mapOf("direction" to "down")
+
+            lower.contains("scroll up") || lower.contains("ऊपर स्क्रॉल") ->
+                "scroll_screen" to mapOf("direction" to "up")
+
+            lower.contains("back") || lower.contains("पीछे") ->
+                "press_back" to emptyMap()
+
+            lower.contains("home") || lower.contains("होम") ->
+                "press_home" to emptyMap()
 
             (lower.contains("volume") || lower.contains("वॉल्यूम")) &&
                 (lower.contains("down") || lower.contains("कम")) ->
@@ -163,7 +195,7 @@ class AgentOrchestrator(
             val tool = ToolRegistry.getTool(toolName)
             if (tool != null) {
                 val res = tool.execute(context, params)
-                onLog("Agent", res.message)
+                onLog("AURA AI", res.message)
                 onIdle()
                 onSpeak(res.message)
                 return
@@ -171,8 +203,12 @@ class AgentOrchestrator(
         }
 
         val reply = "मैंने सुना: \"$text\"। Pro AI सेटिंग्स में Gemini या Groq की API Key डालें ताकि मैं हर काम खुद समझकर कर सकूँ!"
-        onLog("Agent", reply)
+        onLog("AURA AI", reply)
         onIdle()
         onSpeak(reply)
+    }
+
+    companion object {
+        private const val OFFLINE_CALC_HTML = """<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;background:#0b1120;color:#fff;font-family:sans-serif;display:flex;justify-content:center;align-items:center;height:100vh}.calc{width:92%;max-width:340px;background:#131c31;padding:18px;border-radius:20px;box-shadow:0 10px 30px rgba(0,0,0,.5)}#disp{width:100%;box-sizing:border-box;background:#0b1120;color:#38bdf8;border:none;border-radius:12px;padding:16px;font-size:28px;text-align:right;margin-bottom:14px}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}button{padding:16px;font-size:20px;border:none;border-radius:14px;background:#1e293b;color:#fff;font-weight:bold}button.op{background:#38bdf8;color:#06202e}button.eq{background:#34d399;color:#06202e;grid-column:span 2}</style></head><body><div class="calc"><input id="disp" readonly value="0"><div class="grid"><button onclick="clr()">C</button><button onclick="add('/')">/</button><button onclick="add('*')">×</button><button onclick="back()">⌫</button><button onclick="add('7')">7</button><button onclick="add('8')">8</button><button onclick="add('9')">9</button><button class="op" onclick="add('-')">-</button><button onclick="add('4')">4</button><button onclick="add('5')">5</button><button onclick="add('6')">6</button><button class="op" onclick="add('+')">+</button><button onclick="add('1')">1</button><button onclick="add('2')">2</button><button onclick="add('3')">3</button><button onclick="add('.')">.</button><button onclick="add('0')">0</button><button class="eq" onclick="eq()">=</button></div></div><script>let d=document.getElementById('disp');function add(v){d.value=d.value==='0'?v:d.value+v}function clr(){d.value='0'}function back(){d.value=d.value.length>1?d.value.slice(0,-1):'0'}function eq(){try{d.value=eval(d.value)}catch{d.value='Error'}}</script></body></html>"""
     }
 }

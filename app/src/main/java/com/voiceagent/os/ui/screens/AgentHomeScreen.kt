@@ -1,10 +1,6 @@
 package com.voiceagent.os.ui.screens
 
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,6 +29,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
@@ -44,13 +41,16 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -59,10 +59,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,6 +90,8 @@ import com.voiceagent.os.core.voice.SttEngineMode
 import com.voiceagent.os.core.voice.TtsEngineMode
 import com.voiceagent.os.core.voice.VoiceLanguage
 import com.voiceagent.os.core.voice.VoiceSettings
+import com.voiceagent.os.ui.components.AuraCharacterView
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -122,6 +126,8 @@ fun AgentHomeScreen(
     onOpenSpecialPermission: (SpecialPermission) -> Unit
 ) {
     var commandInput by remember { mutableStateOf("") }
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
 
     if (pendingConfirmation != null) {
         AlertDialog(
@@ -141,128 +147,176 @@ fun AgentHomeScreen(
         )
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = "VoiceAgent OS",
-                            fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.titleLarge
-                        )
-                        Text(
-                            text = "$activeEngineLabel • ${ToolRegistry.count()} टूल्स • ${permissionSnapshot.grantedCount}/${permissionSnapshot.totalCount}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                },
-                actions = {
-                    FilterChip(
-                        selected = true,
-                        onClick = onToggleLanguage,
-                        label = {
-                            Text(
-                                text = if (language == VoiceLanguage.HINDI) "हिंदी" else "EN",
-                                style = MaterialTheme.typography.labelSmall
-                            )
-                        }
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            ModalDrawerSheet(
+                drawerContainerColor = MaterialTheme.colorScheme.surface
+            ) {
+                Column(modifier = Modifier.padding(20.dp)) {
+                    Text(
+                        text = "AURA AI",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.primary
                     )
-                    IconButton(onClick = onToggleMute) {
-                        Icon(
-                            imageVector = if (isMuted) {
-                                Icons.AutoMirrored.Filled.VolumeOff
-                            } else {
-                                Icons.AutoMirrored.Filled.VolumeUp
-                            },
-                            contentDescription = if (isMuted) "Unmute" else "Mute",
-                            tint = if (isMuted) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                MaterialTheme.colorScheme.primary
-                            }
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                )
-            )
-        },
-        bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                NavigationBarItem(
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "${ToolRegistry.count()} टूल्स • ${permissionSnapshot.grantedCount}/${permissionSnapshot.totalCount} अनुमतियाँ",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                HorizontalDivider()
+                Spacer(modifier = Modifier.height(8.dp))
+
+                NavigationDrawerItem(
+                    label = { Text("AURA AI (मुख्य एजेंट)") },
                     selected = selectedTab == 0,
-                    onClick = { onSelectTab(0) },
-                    icon = { Icon(Icons.Default.Mic, contentDescription = "Agent") },
-                    label = { Text("एजेंट") }
+                    onClick = {
+                        onSelectTab(0)
+                        scope.launch { drawerState.close() }
+                    },
+                    icon = { Icon(Icons.Default.Mic, contentDescription = null) },
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
                 )
-                NavigationBarItem(
+                NavigationDrawerItem(
+                    label = { Text("App Studio (Self-Coding)") },
                     selected = selectedTab == 1,
-                    onClick = { onSelectTab(1) },
-                    icon = { Icon(Icons.Default.Code, contentDescription = "App Studio") },
-                    label = { Text("App Studio") }
+                    onClick = {
+                        onSelectTab(1)
+                        scope.launch { drawerState.close() }
+                    },
+                    icon = { Icon(Icons.Default.Code, contentDescription = null) },
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
                 )
-                NavigationBarItem(
+                NavigationDrawerItem(
+                    label = { Text("अनुमति केंद्र (Permissions)") },
                     selected = selectedTab == 2,
-                    onClick = { onSelectTab(2) },
-                    icon = { Icon(Icons.Default.Security, contentDescription = "Permissions") },
-                    label = { Text("अनुमति") }
+                    onClick = {
+                        onSelectTab(2)
+                        scope.launch { drawerState.close() }
+                    },
+                    icon = { Icon(Icons.Default.Security, contentDescription = null) },
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
                 )
-                NavigationBarItem(
+                NavigationDrawerItem(
+                    label = { Text("Pro AI & Voice सेटिंग्स") },
                     selected = selectedTab == 3,
-                    onClick = { onSelectTab(3) },
-                    icon = { Icon(Icons.Default.Tune, contentDescription = "Pro Voice") },
-                    label = { Text("Pro AI") }
+                    onClick = {
+                        onSelectTab(3)
+                        scope.launch { drawerState.close() }
+                    },
+                    icon = { Icon(Icons.Default.Tune, contentDescription = null) },
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
                 )
             }
         }
-    ) { innerPadding ->
-        when (selectedTab) {
-            0 -> AgentConsoleTab(
-                modifier = Modifier.padding(innerPadding),
-                agentState = agentState,
-                partialTranscript = partialTranscript,
-                rmsLevel = rmsLevel,
-                commandInput = commandInput,
-                logs = logs,
-                onCommandInputChange = { commandInput = it },
-                onOrbClick = onOrbClick,
-                onStopSpeaking = onStopSpeaking,
-                onRunTool = onRunTool,
-                onSendCommand = { text ->
-                    if (text.isNotBlank()) {
-                        onSendCommand(text)
-                        commandInput = ""
+    ) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    navigationIcon = {
+                        IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                            Icon(
+                                imageVector = Icons.Default.Menu,
+                                contentDescription = "Menu",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    },
+                    title = {
+                        Column {
+                            Text(
+                                text = "AURA AI",
+                                fontWeight = FontWeight.ExtraBold,
+                                style = MaterialTheme.typography.titleLarge
+                            )
+                            Text(
+                                text = "$activeEngineLabel • ${ToolRegistry.count()} टूल्स",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    },
+                    actions = {
+                        FilterChip(
+                            selected = true,
+                            onClick = onToggleLanguage,
+                            label = {
+                                Text(
+                                    text = if (language == VoiceLanguage.HINDI) "हिंदी" else "EN",
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
+                        )
+                        IconButton(onClick = onToggleMute) {
+                            Icon(
+                                imageVector = if (isMuted) {
+                                    Icons.AutoMirrored.Filled.VolumeOff
+                                } else {
+                                    Icons.AutoMirrored.Filled.VolumeUp
+                                },
+                                contentDescription = if (isMuted) "Unmute" else "Mute",
+                                tint = if (isMuted) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.primary
+                                }
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.background
+                    )
+                )
+            }
+        ) { innerPadding ->
+            when (selectedTab) {
+                0 -> AgentConsoleTab(
+                    modifier = Modifier.padding(innerPadding),
+                    agentState = agentState,
+                    partialTranscript = partialTranscript,
+                    rmsLevel = rmsLevel,
+                    commandInput = commandInput,
+                    logs = logs,
+                    onCommandInputChange = { commandInput = it },
+                    onOrbClick = onOrbClick,
+                    onStopSpeaking = onStopSpeaking,
+                    onRunTool = onRunTool,
+                    onSendCommand = { text ->
+                        if (text.isNotBlank()) {
+                            onSendCommand(text)
+                            commandInput = ""
+                        }
                     }
-                }
-            )
-            1 -> AppStudioTab(
-                modifier = Modifier.padding(innerPadding),
-                apps = generatedApps,
-                activeApp = activeApp,
-                onSelectApp = onSelectGeneratedApp,
-                onCloseActiveApp = onCloseActiveApp,
-                onDeleteApp = onDeleteGeneratedApp
-            )
-            2 -> PermissionCenterTab(
-                modifier = Modifier.padding(innerPadding),
-                snapshot = permissionSnapshot,
-                onRequestAllRuntime = {
-                    onRequestPermissions(PermissionManager.getAllRuntimePermissions())
-                },
-                onRequestGroup = { group ->
-                    onRequestPermissions(group.permissions)
-                },
-                onOpenSpecial = onOpenSpecialPermission
-            )
-            else -> ProVoiceSettingsTab(
-                modifier = Modifier.padding(innerPadding),
-                currentSettings = voiceSettings,
-                onSave = onSaveVoiceSettings,
-                onTestVoice = onTestProVoice
-            )
+                )
+                1 -> AppStudioTab(
+                    modifier = Modifier.padding(innerPadding),
+                    apps = generatedApps,
+                    activeApp = activeApp,
+                    onSelectApp = onSelectGeneratedApp,
+                    onCloseActiveApp = onCloseActiveApp,
+                    onDeleteApp = onDeleteGeneratedApp
+                )
+                2 -> PermissionCenterTab(
+                    modifier = Modifier.padding(innerPadding),
+                    snapshot = permissionSnapshot,
+                    onRequestAllRuntime = {
+                        onRequestPermissions(PermissionManager.getAllRuntimePermissions())
+                    },
+                    onRequestGroup = { group ->
+                        onRequestPermissions(group.permissions)
+                    },
+                    onOpenSpecial = onOpenSpecialPermission
+                )
+                else -> ProVoiceSettingsTab(
+                    modifier = Modifier.padding(innerPadding),
+                    currentSettings = voiceSettings,
+                    onSave = onSaveVoiceSettings,
+                    onTestVoice = onTestProVoice
+                )
+            }
         }
     }
 }
@@ -281,23 +335,13 @@ private fun AgentConsoleTab(
     onRunTool: (String, Map<String, Any?>) -> Unit,
     onSendCommand: (String) -> Unit
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "orbPulse")
-    val idleScale by infiniteTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = 1.05f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1500),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "idleScale"
-    )
     val micScale by animateFloatAsState(
-        targetValue = if (agentState == AgentState.LISTENING) 1.06f + (rmsLevel * 0.24f) else idleScale,
+        targetValue = if (agentState == AgentState.LISTENING) 1.08f + (rmsLevel * 0.22f) else 1f,
         animationSpec = tween(durationMillis = 90),
-        label = "micScale"
+        label = "jarvisMicScale"
     )
 
-    val orbColor = when (agentState) {
+    val statusColor = when (agentState) {
         AgentState.LISTENING -> Color(0xFF34D399)
         AgentState.THINKING -> Color(0xFFFBBF24)
         AgentState.SPEAKING -> Color(0xFF818CF8)
@@ -310,52 +354,21 @@ private fun AgentConsoleTab(
             .padding(horizontal = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Box(
-            modifier = Modifier
-                .size(132.dp)
-                .scale(micScale)
-                .clip(CircleShape)
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(
-                            orbColor.copy(alpha = 0.85f),
-                            MaterialTheme.colorScheme.secondary.copy(alpha = 0.32f),
-                            Color.Transparent
-                        )
-                    )
-                )
-                .border(width = 2.dp, color = orbColor, shape = CircleShape)
-                .clickable(
-                    onClick = {
-                        if (agentState == AgentState.SPEAKING) onStopSpeaking() else onOrbClick()
-                    }
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = when (agentState) {
-                    AgentState.SPEAKING -> Icons.Default.Stop
-                    AgentState.LISTENING -> Icons.Default.GraphicEq
-                    else -> Icons.Default.Mic
-                },
-                contentDescription = "Voice Mic",
-                modifier = Modifier.size(46.dp),
-                tint = Color.White
-            )
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
+        // Center Human-like AURA AI Character
+        AuraCharacterView(
+            agentState = agentState,
+            rmsLevel = rmsLevel,
+            modifier = Modifier.size(144.dp)
+        )
 
         Text(
             text = if (partialTranscript.isNotBlank()) "“$partialTranscript”" else agentState.label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = orbColor,
+            style = MaterialTheme.typography.bodySmall,
+            color = statusColor,
             textAlign = TextAlign.Center
         )
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         LazyRow(
             modifier = Modifier.fillMaxWidth(),
@@ -364,15 +377,15 @@ private fun AgentConsoleTab(
             item {
                 FilterChip(
                     selected = false,
-                    onClick = { onRunTool("toggle_torch", mapOf("enable" to true)) },
-                    label = { Text("टॉर्च ON") }
+                    onClick = { onSendCommand("मेरे लिए कैलकुलेटर बनाओ") },
+                    label = { Text("कैलकुलेटर बनाओ") }
                 )
             }
             item {
                 FilterChip(
                     selected = false,
-                    onClick = { onRunTool("toggle_torch", mapOf("enable" to false)) },
-                    label = { Text("टॉर्च OFF") }
+                    onClick = { onRunTool("toggle_torch", mapOf("enable" to true)) },
+                    label = { Text("टॉर्च ON") }
                 )
             }
             item {
@@ -385,27 +398,27 @@ private fun AgentConsoleTab(
             item {
                 FilterChip(
                     selected = false,
-                    onClick = { onRunTool("adjust_volume", mapOf("direction" to "up")) },
-                    label = { Text("वॉल्यूम +") }
+                    onClick = { onRunTool("take_screenshot", emptyMap()) },
+                    label = { Text("स्क्रीनशॉट") }
                 )
             }
             item {
                 FilterChip(
                     selected = false,
-                    onClick = { onRunTool("get_device_info", emptyMap()) },
-                    label = { Text("डिवाइस") }
+                    onClick = { onRunTool("read_screen", emptyMap()) },
+                    label = { Text("स्क्रीन पढ़ो") }
                 )
             }
             item {
                 FilterChip(
                     selected = false,
-                    onClick = { onRunTool("check_permissions_status", emptyMap()) },
-                    label = { Text("अनुमतियाँ") }
+                    onClick = { onRunTool("get_storage_info", emptyMap()) },
+                    label = { Text("स्टोरेज") }
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
         LazyColumn(
             modifier = Modifier
@@ -444,19 +457,17 @@ private fun AgentConsoleTab(
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 12.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             OutlinedTextField(
                 value = commandInput,
                 onValueChange = onCommandInputChange,
                 modifier = Modifier.weight(1f),
-                placeholder = { Text("कुछ भी बोलें या टाइप करें...") },
+                placeholder = { Text("AURA से कुछ भी कहें...") },
                 singleLine = true,
                 shape = RoundedCornerShape(24.dp)
             )
@@ -464,7 +475,7 @@ private fun AgentConsoleTab(
             IconButton(
                 onClick = { onSendCommand(commandInput) },
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(46.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.primary)
             ) {
@@ -474,6 +485,43 @@ private fun AgentConsoleTab(
                     tint = MaterialTheme.colorScheme.onPrimary
                 )
             }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Bottom-Center Jarvis Mic Dock
+        Box(
+            modifier = Modifier
+                .padding(bottom = 12.dp)
+                .size(72.dp)
+                .scale(micScale)
+                .clip(CircleShape)
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            statusColor.copy(alpha = 0.9f),
+                            MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)
+                        )
+                    )
+                )
+                .border(width = 2.dp, color = statusColor, shape = CircleShape)
+                .clickable(
+                    onClick = {
+                        if (agentState == AgentState.SPEAKING) onStopSpeaking() else onOrbClick()
+                    }
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = when (agentState) {
+                    AgentState.SPEAKING -> Icons.Default.Stop
+                    AgentState.LISTENING -> Icons.Default.GraphicEq
+                    else -> Icons.Default.Mic
+                },
+                contentDescription = "Jarvis Mic",
+                modifier = Modifier.size(32.dp),
+                tint = Color.White
+            )
         }
     }
 }
@@ -653,14 +701,14 @@ private fun ProVoiceSettingsTab(
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text(
-                        text = "Phase 3: AI Brain (स्मार्ट निर्णय और टूल्स)",
+                        text = "AI Brain (स्मार्ट निर्णय और Self-Coding)",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.tertiary
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Google Gemini 2.5 Flash या Groq Llama 3.3 जोड़ें ताकि एजेंट आपकी हर बात समझकर अपने-आप टूल्स चला सके।",
+                        text = "Google Gemini 2.5 Flash या Groq Llama 3.3 जोड़ें ताकि AURA AI आपकी हर बात समझकर काम और कोडिंग कर सके।",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -701,7 +749,7 @@ private fun ProVoiceSettingsTab(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Groq Whisper Large v3 Turbo: शोरगुल, हिंदी और Hinglish को 98%+ सटीकता से सुनता है। (Groq Key AI Brain में भी काम करती है!)",
+                        text = "Groq Whisper Large v3 Turbo: शोरगुल, हिंदी और Hinglish को 98%+ सटीकता से सुनता है।",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
