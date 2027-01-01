@@ -83,6 +83,13 @@ You are AURA AI, a world-class, helpful, concise Android AI assistant, Mobile Co
         val provider = resolveProvider(settings)
         when (provider) {
             LlmProviderMode.GEMINI -> callGemini(dynamicPrompt, history, settings.geminiApiKey)
+            LlmProviderMode.DEEPSEEK -> callOpenAiCompatible(
+                url = "https://api.deepseek.com/chat/completions",
+                apiKey = settings.deepSeekApiKey,
+                model = "deepseek-chat",
+                systemPrompt = dynamicPrompt,
+                history = history
+            )
             LlmProviderMode.GROQ -> callOpenAiCompatible(
                 url = "https://api.groq.com/openai/v1/chat/completions",
                 apiKey = settings.groqApiKey,
@@ -103,16 +110,19 @@ You are AURA AI, a world-class, helpful, concise Android AI assistant, Mobile Co
 
     fun hasAnyBrainKey(settings: VoiceSettings): Boolean =
         settings.geminiApiKey.isNotBlank() ||
+            settings.deepSeekApiKey.isNotBlank() ||
             settings.groqApiKey.isNotBlank() ||
             settings.openAiApiKey.isNotBlank()
 
     private fun resolveProvider(settings: VoiceSettings): LlmProviderMode? {
         return when (settings.llmMode) {
             LlmProviderMode.GEMINI -> if (settings.geminiApiKey.isNotBlank()) LlmProviderMode.GEMINI else null
+            LlmProviderMode.DEEPSEEK -> if (settings.deepSeekApiKey.isNotBlank()) LlmProviderMode.DEEPSEEK else null
             LlmProviderMode.GROQ -> if (settings.groqApiKey.isNotBlank()) LlmProviderMode.GROQ else null
             LlmProviderMode.OPENAI -> if (settings.openAiApiKey.isNotBlank()) LlmProviderMode.OPENAI else null
             LlmProviderMode.AUTO -> when {
                 settings.geminiApiKey.isNotBlank() -> LlmProviderMode.GEMINI
+                settings.deepSeekApiKey.isNotBlank() -> LlmProviderMode.DEEPSEEK
                 settings.groqApiKey.isNotBlank() -> LlmProviderMode.GROQ
                 settings.openAiApiKey.isNotBlank() -> LlmProviderMode.OPENAI
                 else -> null

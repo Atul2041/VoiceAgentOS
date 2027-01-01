@@ -715,6 +715,7 @@ private fun ProVoiceSettingsTab(
     onTestVoice: () -> Unit
 ) {
     var geminiKey by remember(currentSettings) { mutableStateOf(currentSettings.geminiApiKey) }
+    var deepSeekKey by remember(currentSettings) { mutableStateOf(currentSettings.deepSeekApiKey) }
     var groqKey by remember(currentSettings) { mutableStateOf(currentSettings.groqApiKey) }
     var cartesiaKey by remember(currentSettings) { mutableStateOf(currentSettings.cartesiaApiKey) }
     var cartesiaVoiceId by remember(currentSettings) { mutableStateOf(currentSettings.cartesiaVoiceId) }
@@ -748,7 +749,7 @@ private fun ProVoiceSettingsTab(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Google Gemini 2.5 Flash या Groq Llama 3.3 जोड़ें ताकि AURA AI आपकी हर बात समझकर काम और कोडिंग कर सके।",
+                        text = "Google Gemini 2.5 Flash, DeepSeek V3 या Groq Llama 3.3 जोड़ें ताकि AURA AI आपकी हर बात समझकर काम और कोडिंग कर सके।",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -757,6 +758,15 @@ private fun ProVoiceSettingsTab(
                         value = geminiKey,
                         onValueChange = { geminiKey = it },
                         label = { Text("Google Gemini API Key (AIza...)") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = deepSeekKey,
+                        onValueChange = { deepSeekKey = it },
+                        label = { Text("DeepSeek API Key (sk-...)") },
                         visualTransformation = PasswordVisualTransformation(),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
@@ -941,6 +951,7 @@ private fun ProVoiceSettingsTab(
                             VoiceSettings(
                                 groqApiKey = groqKey,
                                 geminiApiKey = geminiKey,
+                                deepSeekApiKey = deepSeekKey,
                                 cartesiaApiKey = cartesiaKey,
                                 cartesiaVoiceId = cartesiaVoiceId,
                                 elevenLabsApiKey = elevenKey,

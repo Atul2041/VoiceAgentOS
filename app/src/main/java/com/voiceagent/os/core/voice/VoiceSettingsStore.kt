@@ -18,8 +18,9 @@ enum class TtsEngineMode(val label: String) {
 }
 
 enum class LlmProviderMode(val label: String) {
-    AUTO("Auto (Gemini / Groq / OpenAI)"),
+    AUTO("Auto (Gemini / DeepSeek / Groq / OpenAI)"),
     GEMINI("Google Gemini 2.5 Flash"),
+    DEEPSEEK("DeepSeek V3"),
     GROQ("Groq Llama 3.3 70B"),
     OPENAI("OpenAI GPT-4o Mini")
 }
@@ -27,6 +28,7 @@ enum class LlmProviderMode(val label: String) {
 data class VoiceSettings(
     val groqApiKey: String = "",
     val geminiApiKey: String = "",
+    val deepSeekApiKey: String = "",
     val cartesiaApiKey: String = "",
     val cartesiaVoiceId: String = "f786b574-daa5-4673-aa0c-cbe3e8534c02",
     val elevenLabsApiKey: String = "",
@@ -43,6 +45,7 @@ object VoiceSettingsStore {
     private const val PREFS_NAME = "voice_agent_pro_prefs"
     private const val KEY_GROQ = "groq_api_key"
     private const val KEY_GEMINI = "gemini_api_key"
+    private const val KEY_DEEPSEEK = "deepseek_api_key"
     private const val KEY_CARTESIA = "cartesia_api_key"
     private const val KEY_CARTESIA_VOICE = "cartesia_voice_id"
     private const val KEY_ELEVEN = "elevenlabs_api_key"
@@ -63,6 +66,7 @@ object VoiceSettingsStore {
         return VoiceSettings(
             groqApiKey = prefs.getString(KEY_GROQ, "") ?: "",
             geminiApiKey = prefs.getString(KEY_GEMINI, "") ?: "",
+            deepSeekApiKey = prefs.getString(KEY_DEEPSEEK, "") ?: "",
             cartesiaApiKey = prefs.getString(KEY_CARTESIA, "") ?: "",
             cartesiaVoiceId = prefs.getString(KEY_CARTESIA_VOICE, "f786b574-daa5-4673-aa0c-cbe3e8534c02")
                 ?: "f786b574-daa5-4673-aa0c-cbe3e8534c02",
@@ -82,6 +86,7 @@ object VoiceSettingsStore {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
             .putString(KEY_GROQ, settings.groqApiKey.trim())
             .putString(KEY_GEMINI, settings.geminiApiKey.trim())
+            .putString(KEY_DEEPSEEK, settings.deepSeekApiKey.trim())
             .putString(KEY_CARTESIA, settings.cartesiaApiKey.trim())
             .putString(
                 KEY_CARTESIA_VOICE,

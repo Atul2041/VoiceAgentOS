@@ -126,9 +126,11 @@ class VoiceManager(
         val s = _settings.value
         return when {
             s.llmMode == LlmProviderMode.GEMINI && s.geminiApiKey.isNotBlank() -> "Gemini 2.5"
+            s.llmMode == LlmProviderMode.DEEPSEEK && s.deepSeekApiKey.isNotBlank() -> "DeepSeek V3"
             s.llmMode == LlmProviderMode.GROQ && s.groqApiKey.isNotBlank() -> "Groq Llama 3.3"
             s.llmMode == LlmProviderMode.OPENAI && s.openAiApiKey.isNotBlank() -> "GPT-4o Mini"
             s.llmMode == LlmProviderMode.AUTO && s.geminiApiKey.isNotBlank() -> "Gemini 2.5"
+            s.llmMode == LlmProviderMode.AUTO && s.deepSeekApiKey.isNotBlank() -> "DeepSeek V3"
             s.llmMode == LlmProviderMode.AUTO && s.groqApiKey.isNotBlank() -> "Groq Llama 3.3"
             s.llmMode == LlmProviderMode.AUTO && s.openAiApiKey.isNotBlank() -> "GPT-4o Mini"
             else -> "Local Brain"
