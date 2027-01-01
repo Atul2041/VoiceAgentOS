@@ -150,6 +150,11 @@ fun AgentHomeScreen(
     var commandInput by remember { mutableStateOf("") }
     var settingsSubTab by remember { mutableIntStateOf(0) }
     var showPersonaGallery by remember { mutableStateOf(false) }
+    var activePanel by remember { mutableStateOf<com.voiceagent.os.ui.components.AuraDrawerDestination?>(null) }
+    var browserUrl by remember { mutableStateOf("https://www.google.com") }
+    var showPrivacy by remember { mutableStateOf(false) }
+    var showAbout by remember { mutableStateOf(false) }
+    var requestedStudioSubTab by remember { mutableIntStateOf(-1) }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val whiteboardOpen by WhiteboardState.isOpen.collectAsState()
@@ -160,6 +165,13 @@ fun AgentHomeScreen(
         AuraPersonality.fromId(voiceSettings.personalityId)
     }
     val assistantName = voiceSettings.assistantName.ifBlank { "AURA AI" }
+
+    if (showPrivacy) {
+        AuraPrivacyDialog(onDismiss = { showPrivacy = false })
+    }
+    if (showAbout) {
+        AuraAboutDialog(onDismiss = { showAbout = false })
+    }
 
     if (showPersonaGallery) {
         AuraPersonaGalleryScreen(
@@ -181,6 +193,80 @@ fun AgentHomeScreen(
         return
     }
 
+    when (activePanel) {
+        com.voiceagent.os.ui.components.AuraDrawerDestination.MARKETS -> {
+            AuraMarketsScreen(
+                onAskAura = { q ->
+                    activePanel = null
+                    onSelectTab(5)
+                    onSendCommand(q)
+                },
+                onOpenUrl = { url ->
+                    browserUrl = url
+                    activePanel = com.voiceagent.os.ui.components.AuraDrawerDestination.BROWSER
+                },
+                onBack = { activePanel = null }
+            )
+            return
+        }
+        com.voiceagent.os.ui.components.AuraDrawerDestination.MARKETING -> {
+            AuraMarketingScreen(
+                onRunPrompt = { p ->
+                    activePanel = null
+                    onSelectTab(5)
+                    onSendCommand(p)
+                },
+                onBack = { activePanel = null }
+            )
+            return
+        }
+        com.voiceagent.os.ui.components.AuraDrawerDestination.DOCUMENTS -> {
+            AuraDocumentsScreen(onBack = { activePanel = null })
+            return
+        }
+        com.voiceagent.os.ui.components.AuraDrawerDestination.MY_PICTURES -> {
+            AuraPicturesScreen(
+                onLaunchCameraVision = {
+                    activePanel = null
+                    onLaunchCameraVision()
+                },
+                onBack = { activePanel = null }
+            )
+            return
+        }
+        com.voiceagent.os.ui.components.AuraDrawerDestination.GAMES -> {
+            AuraGamesScreen(
+                onBuildCustomGame = {
+                    activePanel = null
+                    requestedStudioSubTab = 0
+                    onSelectTab(2)
+                },
+                onBack = { activePanel = null }
+            )
+            return
+        }
+        com.voiceagent.os.ui.components.AuraDrawerDestination.BROWSER -> {
+            AuraBrowserScreen(
+                initialUrl = browserUrl,
+                onBack = { activePanel = null }
+            )
+            return
+        }
+        com.voiceagent.os.ui.components.AuraDrawerDestination.RULES -> {
+            AuraRulesScreen(onBack = { activePanel = null })
+            return
+        }
+        com.voiceagent.os.ui.components.AuraDrawerDestination.NOTIFICATIONS -> {
+            AuraNotificationsScreen(
+                voiceSettings = voiceSettings,
+                onSaveSettings = onSaveVoiceSettings,
+                onBack = { activePanel = null }
+            )
+            return
+        }
+        else -> Unit
+    }
+
     if (pendingConfirmation != null) {
         AlertDialog(
             onDismissRequest = { onConfirmAction(false) },
@@ -199,129 +285,80 @@ fun AgentHomeScreen(
         )
     }
 
+    val activeDrawerDest = when {
+        showPersonaGallery -> com.voiceagent.os.ui.components.AuraDrawerDestination.PERSONA
+        activePanel != null -> activePanel!!
+        selectedTab == 0 -> com.voiceagent.os.ui.components.AuraDrawerDestination.HOME
+        selectedTab == 1 -> com.voiceagent.os.ui.components.AuraDrawerDestination.AURA_HOME
+        selectedTab == 2 -> com.voiceagent.os.ui.components.AuraDrawerDestination.CODING
+        selectedTab == 3 -> com.voiceagent.os.ui.components.AuraDrawerDestination.PC_PHONE
+        selectedTab == 4 && settingsSubTab == 1 -> com.voiceagent.os.ui.components.AuraDrawerDestination.ACCESSIBILITY
+        selectedTab == 4 -> com.voiceagent.os.ui.components.AuraDrawerDestination.SETTINGS
+        else -> com.voiceagent.os.ui.components.AuraDrawerDestination.HOME
+    }
+
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
-            ModalDrawerSheet(
-                drawerContainerColor = MaterialTheme.colorScheme.surface
-            ) {
-                Column(modifier = Modifier.padding(20.dp)) {
-                    Text(
-                        text = assistantName,
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "${ToolRegistry.count()} टूल्स • ${characterTheme.label} • ${personality.label}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                HorizontalDivider()
-                Spacer(modifier = Modifier.height(8.dp))
-
-                NavigationDrawerItem(
-                    label = { Text("Home (Moonlight Companion)") },
-                    selected = selectedTab == 0,
-                    onClick = { onSelectTab(0); scope.launch { drawerState.close() } },
-                    icon = { Icon(Icons.Default.Mic, contentDescription = null) },
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
-                )
-                NavigationDrawerItem(
-                    label = { Text("Persona Gallery (Full Looks)") },
-                    selected = false,
-                    onClick = { scope.launch { drawerState.close() }; showPersonaGallery = true },
-                    icon = { Icon(Icons.Default.GraphicEq, contentDescription = null) },
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
-                )
-                NavigationDrawerItem(
-                    label = { Text("Chat History") },
-                    selected = selectedTab == 5,
-                    onClick = { onSelectTab(5); scope.launch { drawerState.close() } },
-                    icon = { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null) },
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
-                )
-                NavigationDrawerItem(
-                    label = { Text("Activity & Q-Brain (रूटीन)") },
-                    selected = selectedTab == 1,
-                    onClick = { onSelectTab(1); scope.launch { drawerState.close() } },
-                    icon = { Icon(Icons.Default.History, contentDescription = null) },
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
-                )
-                NavigationDrawerItem(
-                    label = { Text("App Studio (Code • Cloud APK)") },
-                    selected = selectedTab == 2,
-                    onClick = { onSelectTab(2); scope.launch { drawerState.close() } },
-                    icon = { Icon(Icons.Default.Code, contentDescription = null) },
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
-                )
-                NavigationDrawerItem(
-                    label = { Text("Hub (Smart Home • RAG • Reply)") },
-                    selected = selectedTab == 3,
-                    onClick = { onSelectTab(3); scope.launch { drawerState.close() } },
-                    icon = { Icon(Icons.Default.Dashboard, contentDescription = null) },
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
-                )
-                NavigationDrawerItem(
-                    label = { Text("AI, Persona & Settings") },
-                    selected = selectedTab == 4 && settingsSubTab == 0,
-                    onClick = { settingsSubTab = 0; onSelectTab(4); scope.launch { drawerState.close() } },
-                    icon = { Icon(Icons.Default.Tune, contentDescription = null) },
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
-                )
-                NavigationDrawerItem(
-                    label = { Text("Permissions (${permissionSnapshot.grantedCount}/${permissionSnapshot.totalCount})") },
-                    selected = selectedTab == 4 && settingsSubTab == 1,
-                    onClick = { settingsSubTab = 1; onSelectTab(4); scope.launch { drawerState.close() } },
-                    icon = { Icon(Icons.Default.Security, contentDescription = null) },
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
-                )
-                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-                NavigationDrawerItem(
-                    label = { Text("Whiteboard Tutor खोलें") },
-                    selected = false,
-                    onClick = {
-                        scope.launch { drawerState.close() }
-                        WhiteboardState.present(
-                            title = "Pythagoras Theorem",
-                            formula = "a² + b² = c²",
-                            diagramType = "triangle",
-                            steps = listOf(
-                                "समकोण त्रिभुज (Right Triangle) में एक कोण 90° होता है।",
-                                "सबसे लंबी भुजा कर्ण (c) होती है।",
-                                "a² + b² = c² (जैसे 3² + 4² = 25 → c = 5)।"
+            com.voiceagent.os.ui.components.AuraDrawerContent(
+                assistantName = assistantName,
+                activeDestination = activeDrawerDest,
+                onSelect = { dest ->
+                    scope.launch { drawerState.close() }
+                    when (dest) {
+                        com.voiceagent.os.ui.components.AuraDrawerDestination.HOME -> {
+                            activePanel = null; onSelectTab(0)
+                        }
+                        com.voiceagent.os.ui.components.AuraDrawerDestination.AURA_HOME -> {
+                            activePanel = null; onSelectTab(1)
+                        }
+                        com.voiceagent.os.ui.components.AuraDrawerDestination.PERSONA -> {
+                            activePanel = null; showPersonaGallery = true
+                        }
+                        com.voiceagent.os.ui.components.AuraDrawerDestination.STUDY_MODE -> {
+                            activePanel = null
+                            WhiteboardState.present(
+                                title = "Pythagoras Theorem",
+                                formula = "a² + b² = c²",
+                                diagramType = "triangle",
+                                steps = listOf(
+                                    "समकोण त्रिभुज (Right Triangle) में एक कोण 90° होता है।",
+                                    "सबसे लंबी भुजा कर्ण (c) होती है।",
+                                    "a² + b² = c² (जैसे 3² + 4² = 25 → c = 5)।"
+                                )
                             )
-                        )
-                    },
-                    icon = { Icon(Icons.Default.Draw, contentDescription = null) },
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
-                )
-                NavigationDrawerItem(
-                    label = {
-                        Text(
-                            if (isWakeWordEnabled) "Hey/Bye Wake Word: ON"
-                            else "Hey/Bye Wake Word: OFF"
-                        )
-                    },
-                    selected = isWakeWordEnabled,
-                    onClick = { onToggleWakeWord(); scope.launch { drawerState.close() } },
-                    icon = { Icon(Icons.Default.Mic, contentDescription = null) },
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
-                )
-                NavigationDrawerItem(
-                    label = { Text("Floating Orb (ON/OFF)") },
-                    selected = false,
-                    onClick = {
-                        val isRunning = com.voiceagent.os.core.overlay.FloatingOverlayService.isRunning
-                        onRunTool("toggle_floating_orb", mapOf("enable" to !isRunning))
-                        scope.launch { drawerState.close() }
-                    },
-                    icon = { Icon(Icons.Default.GraphicEq, contentDescription = null) },
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
-                )
-            }
+                        }
+                        com.voiceagent.os.ui.components.AuraDrawerDestination.CODING -> {
+                            activePanel = null; requestedStudioSubTab = 0; onSelectTab(2)
+                        }
+                        com.voiceagent.os.ui.components.AuraDrawerDestination.TERMINAL -> {
+                            activePanel = null; requestedStudioSubTab = 1; onSelectTab(2)
+                        }
+                        com.voiceagent.os.ui.components.AuraDrawerDestination.ACCESSIBILITY -> {
+                            activePanel = null; settingsSubTab = 1; onSelectTab(4)
+                        }
+                        com.voiceagent.os.ui.components.AuraDrawerDestination.SETTINGS -> {
+                            activePanel = null; settingsSubTab = 0; onSelectTab(4)
+                        }
+                        com.voiceagent.os.ui.components.AuraDrawerDestination.PC_PHONE -> {
+                            activePanel = null; onSelectTab(3)
+                        }
+                        com.voiceagent.os.ui.components.AuraDrawerDestination.PRIVACY -> {
+                            showPrivacy = true
+                        }
+                        com.voiceagent.os.ui.components.AuraDrawerDestination.ABOUT -> {
+                            showAbout = true
+                        }
+                        com.voiceagent.os.ui.components.AuraDrawerDestination.UPGRADE -> {
+                            scope.launch {
+                                com.voiceagent.os.core.update.AuraUpdateChecker.checkForUpdate(silent = false)
+                            }
+                            settingsSubTab = 0; onSelectTab(4)
+                        }
+                        else -> activePanel = dest
+                    }
+                }
+            )
         }
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -483,7 +520,9 @@ fun AgentHomeScreen(
                                 activeApp = activeApp,
                                 onSelectApp = onSelectGeneratedApp,
                                 onCloseActiveApp = onCloseActiveApp,
-                                onDeleteApp = onDeleteGeneratedApp
+                                onDeleteApp = onDeleteGeneratedApp,
+                                requestedSubTab = requestedStudioSubTab,
+                                onSubTabConsumed = { requestedStudioSubTab = -1 }
                             )
                         }
                         3 -> MayaHubTab(

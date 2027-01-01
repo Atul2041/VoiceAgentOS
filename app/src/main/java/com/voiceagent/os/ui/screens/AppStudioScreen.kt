@@ -92,7 +92,9 @@ fun AppStudioTab(
     activeApp: GeneratedApp?,
     onSelectApp: (GeneratedApp) -> Unit,
     onCloseActiveApp: () -> Unit,
-    onDeleteApp: (GeneratedApp) -> Unit
+    onDeleteApp: (GeneratedApp) -> Unit,
+    requestedSubTab: Int = -1,
+    onSubTabConsumed: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -105,6 +107,12 @@ fun AppStudioTab(
     }
 
     var studioSubTab by remember { mutableIntStateOf(0) } // 0=Code, 1=Termux, 2=Brain, 3=Cloud APK
+    LaunchedEffect(requestedSubTab) {
+        if (requestedSubTab in 0..3) {
+            studioSubTab = requestedSubTab
+            onSubTabConsumed()
+        }
+    }
     var cloudTargetSlug by remember { mutableStateOf("") }
     var editingSlug by remember { mutableStateOf("") }
     var editingTitle by remember { mutableStateOf("") }

@@ -39,6 +39,15 @@ object AuraRagStore {
             .apply()
     }
 
+    fun deleteDoc(context: Context, title: String) {
+        val list = listDocs(context).filterNot { it.title.equals(title.trim(), ignoreCase = true) }
+        val arr = JSONArray()
+        list.forEach { arr.put(JSONObject().put("title", it.title).put("content", it.content)) }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY, arr.toString())
+            .apply()
+    }
+
     fun searchRelevant(context: Context, query: String, limit: Int = 3): List<RagDocument> {
         val tokens = query.lowercase().split(Regex("\\s+")).filter { it.length >= 2 }.toSet()
         if (tokens.isEmpty()) return emptyList()

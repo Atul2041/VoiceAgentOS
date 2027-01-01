@@ -1,6 +1,6 @@
 {
-  "versionCode": 28,
-  "versionName": "3.0.0",
-  "apkUrl": "https://github.com/Atul2041/VoiceAgentOS/raw/main/releases/AURA-AI-v3.0.0.apk",
-  "notes": "Major UI Upgrade: Full-bleed moonlit animated companion portrait (breathing + rising lanterns), frosted glass dock & live bento cards, floating pill bottom bar with glowing golden Mic Orb, and full-screen Persona Gallery (6 original unlocked looks)."
+  "versionCode": 29,
+  "versionName": "3.1.0",
+  "apkUrl": "https://github.com/Atul2041/VoiceAgentOS/raw/main/releases/AURA-AI-v3.1.0.apk",
+  "notes": "New Glossy Navigation Drawer (20 working buttons with search): AURA Home, Persona, Markets, Marketing, Documents, My Pictures, Study Mode, Website/Coding, Terminal, Games with AURA, Browser, Accessibility, Settings, AURA Rules, PC-Phone, Privacy Policy, About, Upgrade, and Notifications."
 }
