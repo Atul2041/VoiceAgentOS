@@ -20,30 +20,17 @@ enum class PermissionGroup(
         permissions = listOf(Manifest.permission.RECORD_AUDIO)
     ),
     COMMUNICATION(
-        title = "कॉल, SMS और कॉन्टैक्ट्स",
-        description = "कॉल लगाने, मैसेज भेजने और नंबर खोजने के लिए",
+        title = "कॉल और कॉन्टैक्ट्स",
+        description = "कॉल लगाने और कॉन्टैक्ट्स खोजने के लिए",
         permissions = listOf(
             Manifest.permission.READ_CONTACTS,
-            Manifest.permission.WRITE_CONTACTS,
-            Manifest.permission.CALL_PHONE,
-            Manifest.permission.READ_PHONE_STATE,
-            Manifest.permission.SEND_SMS,
-            Manifest.permission.READ_SMS
+            Manifest.permission.CALL_PHONE
         )
     ),
     CAMERA_MEDIA(
-        title = "कैमरा और मीडिया",
-        description = "फ़ोटो, वीडियो, टॉर्च और फ़ाइलें एक्सेस करने के लिए",
-        permissions = buildList {
-            add(Manifest.permission.CAMERA)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                add(Manifest.permission.READ_MEDIA_IMAGES)
-                add(Manifest.permission.READ_MEDIA_VIDEO)
-                add(Manifest.permission.READ_MEDIA_AUDIO)
-            } else {
-                add(Manifest.permission.READ_EXTERNAL_STORAGE)
-            }
-        }
+        title = "कैमरा और टॉर्च",
+        description = "कैमरा और फ्लैशलाइट कंट्रोल करने के लिए",
+        permissions = listOf(Manifest.permission.CAMERA)
     ),
     LOCATION_CONNECTIVITY(
         title = "लोकेशन और ब्लूटूथ",
@@ -53,7 +40,6 @@ enum class PermissionGroup(
             add(Manifest.permission.ACCESS_COARSE_LOCATION)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 add(Manifest.permission.BLUETOOTH_CONNECT)
-                add(Manifest.permission.BLUETOOTH_SCAN)
             }
         }
     ),
