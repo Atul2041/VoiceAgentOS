@@ -56,6 +56,11 @@ class MainActivity : ComponentActivity() {
 
         AppStudioManager.refresh(this)
         ToolRegistry.registerAppStudioCallbacks(
+            onProgress = { msg ->
+                runOnUiThread {
+                    appendLog("Dev Sub-Agent", msg)
+                }
+            },
             onOpenStudio = {
                 runOnUiThread {
                     selectedTabState.intValue = 1

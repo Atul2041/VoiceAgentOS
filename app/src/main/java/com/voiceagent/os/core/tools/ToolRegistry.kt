@@ -214,9 +214,22 @@ object ToolRegistry {
         register(SaveKnowledgeDocTool())
         register(SearchKnowledgeTool())
         register(ListKnowledgeDocsTool())
+        // Ported from Maya-ai-automation-android (SystemController & AppController)
+        register(OpenWifiPanelTool())
+        register(OpenLocationSettingsTool())
+        register(OpenDndSettingsTool())
+        register(OpenAirplaneSettingsTool())
+        register(OpenMobileDataSettingsTool())
+        register(OpenAppInfoTool())
+        register(OpenInPlayStoreTool())
+        register(UninstallAppTool())
     }
 
-    fun registerAppStudioCallbacks(onOpenStudio: () -> Unit) {
+    fun registerAppStudioCallbacks(
+        onProgress: (String) -> Unit = {},
+        onOpenStudio: () -> Unit
+    ) {
+        register(BuildAppWithSubAgentsTool(onProgress = onProgress, onAppBuilt = onOpenStudio))
         register(BuildMiniAppTool(onAppBuilt = onOpenStudio))
         register(OpenGeneratedAppTool(onAppOpened = onOpenStudio))
         register(GenerateQrCodeTool(onOpenStudio = onOpenStudio))

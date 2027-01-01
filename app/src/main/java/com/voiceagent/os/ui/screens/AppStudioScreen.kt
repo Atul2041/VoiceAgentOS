@@ -1,6 +1,7 @@
 package com.voiceagent.os.ui.screens
 
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -39,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -54,6 +57,8 @@ fun AppStudioTab(
     onCloseActiveApp: () -> Unit,
     onDeleteApp: (GeneratedApp) -> Unit
 ) {
+    val context = LocalContext.current
+
     if (activeApp != null) {
         var reloadTick by remember(activeApp.id) { mutableIntStateOf(0) }
         Column(modifier = modifier.fillMaxSize()) {
@@ -76,6 +81,22 @@ fun AppStudioTab(
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f)
                     )
+                    IconButton(onClick = {
+                        val html = runCatching { activeApp.htmlFile.readText() }.getOrDefault("")
+                        if (html.isNotBlank()) {
+                            val share = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, activeApp.title)
+                                putExtra(Intent.EXTRA_TEXT, html)
+                            }
+                            context.startActivity(
+                                Intent.createChooser(share, "Share App Code")
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                    }) {
+                        Icon(Icons.Default.Share, contentDescription = "Share Code")
+                    }
                     IconButton(onClick = { reloadTick++ }) {
                         Icon(Icons.Default.Refresh, contentDescription = "Reload")
                     }
@@ -88,6 +109,7 @@ fun AppStudioTab(
                     WebView(ctx).apply {
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
+                        settings.allowFileAccess = true
                         settings.useWideViewPort = true
                         settings.loadWithOverviewMode = true
                         webViewClient = WebViewClient()
@@ -95,9 +117,17 @@ fun AppStudioTab(
                     }
                 },
                 update = { webView ->
-                    // reloadTick triggers fresh load when incremented
-                    val url = "file://${activeApp.htmlFile.absolutePath}?t=$reloadTick"
-                    webView.loadUrl(url)
+                    // Load HTML directly via loadDataWithBaseURL so Android 11+ file:// restrictions never block it
+                    val htmlContent = runCatching { activeApp.htmlFile.readText() }
+                        .getOrDefault("<html><body style='background:#0b1120;color:#fff;padding:20px'>Error loading app.</body></html>")
+                    webView.tag = reloadTick
+                    webView.loadDataWithBaseURL(
+                        "https://aura.local/",
+                        htmlContent,
+                        "text/html",
+                        "UTF-8",
+                        null
+                    )
                 }
             )
         }
@@ -130,12 +160,12 @@ fun AppStudioTab(
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
                         Text(
-                            text = "App Studio (Self-Coding AI)",
+                            text = "AURA Dev Studio (Multi-Agent Coding)",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "एजेंट से बोलें: 'मेरे लिए एक कैलकुलेटर ऐप बनाओ' या 'एक टू-डू लिस्ट ऐप बनाओ' — वह खुद कोड लिखकर यहीं चलाएगा!",
+                            text = "Architect → Coder → Reviewer सब-एजेंट्स आपके लिए पूरा ऐप लिखकर यहीं चलाते हैं। बोलें: 'मेरे लिए एक गेम/कैलकुलेटर/टू-डू ऐप बनाओ'!",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -148,7 +178,7 @@ fun AppStudioTab(
             item {
                 Spacer(modifier = Modifier.height(24.dp))
                 Text(
-                    text = "अभी तक कोई ऐप नहीं बनाया गया है। ऊपर दिए गए उदाहरण बोलकर अपना पहला ऐप बनवाएँ!",
+                    text = "अभी तक कोई ऐप नहीं बनाया गया है। बोलकर या टाइप करके अपना पहला ऐप बनवाएँ!",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

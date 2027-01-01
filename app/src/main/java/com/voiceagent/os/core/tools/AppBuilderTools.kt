@@ -1,7 +1,50 @@
 package com.voiceagent.os.core.tools
 
 import android.content.Context
+import com.voiceagent.os.core.agent.SubAgentCodingOrchestrator
 import com.voiceagent.os.core.studio.AppStudioManager
+import com.voiceagent.os.core.voice.VoiceSettingsStore
+
+class BuildAppWithSubAgentsTool(
+    private val onProgress: (String) -> Unit,
+    private val onAppBuilt: () -> Unit
+) : AgentTool {
+    override val name = "build_app_with_subagents"
+    override val description =
+        "Spawns 3 coding sub-agents (Architect -> Coder -> Reviewer) to plan, code, verify, and launch a complete working app in AURA Dev Studio."
+    override val category = ToolCategory.AUTOMATION
+    override val parameters = listOf(
+        ToolParameter("idea", "string", "Detailed description of the app, game, or tool to build", required = true),
+        ToolParameter("app_name", "string", "Short slug name like calculator, todo_app, snake_game", required = true),
+        ToolParameter("title", "string", "Human-readable app title", required = true)
+    )
+
+    override suspend fun execute(context: Context, params: Map<String, Any?>): ToolResult {
+        val idea = (params["idea"] as? String).orEmpty().trim()
+        val appName = (params["app_name"] as? String).orEmpty().ifBlank { "aura_app" }
+        val title = (params["title"] as? String).orEmpty().ifBlank { appName }
+        if (idea.isBlank()) return ToolResult(false, "कृपया बताएं कि कौन-सा ऐप बनाना है।")
+
+        val settings = VoiceSettingsStore.load(context)
+        val result = SubAgentCodingOrchestrator.buildAppWithSubAgents(
+            context = context,
+            userIdea = idea,
+            appSlug = appName,
+            appTitle = title,
+            settings = settings,
+            onProgress = onProgress
+        )
+        return result.fold(
+            onSuccess = { msg ->
+                onAppBuilt()
+                ToolResult(true, msg)
+            },
+            onFailure = { err ->
+                ToolResult(false, "कोडिंग सब-एजेंट त्रुटि: ${err.localizedMessage}")
+            }
+        )
+    }
+}
 
 class BuildMiniAppTool(
     private val onAppBuilt: () -> Unit
