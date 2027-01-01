@@ -8,7 +8,17 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -16,6 +26,8 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -31,6 +43,7 @@ import com.voiceagent.os.core.communication.CallStateReceiver
 import com.voiceagent.os.core.permissions.PermissionManager
 import com.voiceagent.os.core.studio.AppStudioManager
 import com.voiceagent.os.core.tools.ToolRegistry
+import com.voiceagent.os.core.update.AuraUpdateChecker
 import com.voiceagent.os.core.voice.AgentLogEntry
 import com.voiceagent.os.core.voice.AgentState
 import com.voiceagent.os.core.voice.VoiceLanguage
@@ -375,6 +388,58 @@ class MainActivity : ComponentActivity() {
                         voiceManager.speak(text)
                     }
                 )
+
+                val updateState by AuraUpdateChecker.state.collectAsState()
+                LaunchedEffect(Unit) {
+                    AuraUpdateChecker.checkForUpdate(silent = true)
+                }
+                val updateInfo = updateState.availableUpdate
+                if (updateState.showDialog && updateInfo != null) {
+                    AlertDialog(
+                        onDismissRequest = {
+                            if (!updateState.downloading) AuraUpdateChecker.dismissDialog()
+                        },
+                        title = {
+                            Text("नया अपडेट उपलब्ध: AURA AI v${updateInfo.versionName}")
+                        },
+                        text = {
+                            Column {
+                                Text(updateInfo.notes)
+                                if (updateState.downloading) {
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    LinearProgressIndicator(
+                                        progress = { updateState.downloadProgress / 100f },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text("डाउनलोड हो रहा है: ${updateState.downloadProgress}%")
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            Button(
+                                enabled = !updateState.downloading,
+                                onClick = {
+                                    lifecycleScope.launch {
+                                        val res = AuraUpdateChecker.downloadAndInstallUpdate(this@MainActivity)
+                                        res.onSuccess { msg -> appendLog("Update", msg) }
+                                        res.onFailure { err -> appendLog("Update", "अपडेट त्रुटि: ${err.localizedMessage}") }
+                                    }
+                                }
+                            ) {
+                                Text(if (updateState.downloading) "डाउनलोड..." else "अभी अपडेट करें")
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(
+                                enabled = !updateState.downloading,
+                                onClick = { AuraUpdateChecker.dismissDialog() }
+                            ) {
+                                Text("बाद में")
+                            }
+                        }
+                    )
+                }
             }
         }
     }

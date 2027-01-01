@@ -1036,7 +1036,7 @@ private fun CloudApkPanel(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Android Kotlin (नेेटिव) और Web HTML (ऑटो WebView रैपर) — दोनों अब असली APK बनते हैं।",
+                        text = "Android Kotlin (नेटिव) और Web HTML (ऑटो WebView रैपर) — दोनों अब असली APK बनते हैं।",
                         fontSize = 10.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1159,8 +1159,9 @@ private fun CloudApkPanel(
                                         )
                                     }
                                 },
-                                modifier = Modifier.weight(1f)
-                            ) { Text("Open Run", fontSize = 11.sp) }
+                                modifier = Modifier.weight(0.9f),
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
+                            ) { Text("Run Log", fontSize = 11.sp, maxLines = 1) }
                         }
                         if (buildState.directApkUrl.isNotBlank() || buildState.artifactApiUrl.isNotBlank()) {
                             Button(
@@ -1171,8 +1172,20 @@ private fun CloudApkPanel(
                                     }
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981)),
-                                modifier = Modifier.weight(1.2f)
-                            ) { Text("Download APK", fontSize = 11.sp) }
+                                modifier = Modifier.weight(1.1f),
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
+                            ) { Text("Download", fontSize = 11.sp, maxLines = 1) }
+                        }
+                        if (buildState.localApkPath.isNotBlank()) {
+                            Button(
+                                onClick = {
+                                    val res = GitHubApkBuilder.installDownloadedApk(context)
+                                    infoMsg = res.getOrElse { "Install error: ${it.localizedMessage}" }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0EA5E9)),
+                                modifier = Modifier.weight(1.1f),
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
+                            ) { Text("Install APK", fontSize = 11.sp, maxLines = 1) }
                         }
                     }
                 }

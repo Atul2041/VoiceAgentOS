@@ -32,6 +32,7 @@ data class CloudBuildState(
     val directApkUrl: String = "",
     val releaseAssetApiUrl: String = "",
     val artifactApiUrl: String = "",
+    val localApkPath: String = "",
     val logs: List<String> = emptyList()
 )
 
@@ -746,9 +747,16 @@ jobs:
                 .get()
                 .build()
 
+            var localCachePath = ""
             client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) throw IllegalStateException("Download failed (${resp.code})")
                 val bytes = resp.body?.bytes() ?: throw IllegalStateException("Empty download body")
+                if (!isZip) {
+                    val cacheDir = File(context.cacheDir, "apks").apply { mkdirs() }
+                    val cacheApk = File(cacheDir, fileName)
+                    cacheApk.writeBytes(bytes)
+                    localCachePath = cacheApk.absolutePath
+                }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     val values = ContentValues().apply {
                         put(MediaStore.Downloads.DISPLAY_NAME, fileName)
@@ -764,9 +772,17 @@ jobs:
                 }
             }
             val savedPath = "Downloads/AURAProjects/$fileName"
+            _state.value = _state.value.copy(localApkPath = localCachePath)
             log("[SAVED] $savedPath ✓", message = "सेव हो गया: $savedPath")
             savedPath
         }
+    }
+
+    /** Launches Android's native PackageInstaller for the last downloaded cloud `.apk`. */
+    fun installDownloadedApk(context: Context): Result<String> {
+        val path = _state.value.localApkPath
+        if (path.isBlank()) return Result.failure(IllegalStateException("पहले 'Download APK' दबाएँ।"))
+        return com.voiceagent.os.core.update.AuraUpdateChecker.installApkFile(context, File(path))
     }
 
     private fun getDefaultBranch(owner: String, repo: String, token: String): String {

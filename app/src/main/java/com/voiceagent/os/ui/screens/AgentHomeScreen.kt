@@ -1424,6 +1424,65 @@ private fun ProVoiceSettingsTab(
                 }
             }
         }
+
+        item {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val scope = androidx.compose.runtime.rememberCoroutineScope()
+            val updateState by com.voiceagent.os.core.update.AuraUpdateChecker.state.collectAsState()
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text(
+                        text = "ऐप अपडेट (AURA AI v${com.voiceagent.os.BuildConfig.VERSION_NAME})",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = updateState.statusMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                scope.launch {
+                                    com.voiceagent.os.core.update.AuraUpdateChecker.checkForUpdate(silent = false)
+                                }
+                            },
+                            enabled = !updateState.checking && !updateState.downloading,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(if (updateState.checking) "जाँच रहा है..." else "Check for Updates")
+                        }
+                        if (updateState.availableUpdate != null) {
+                            Button(
+                                onClick = {
+                                    com.voiceagent.os.core.update.AuraUpdateChecker.openDialogIfAvailable()
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Update v${updateState.availableUpdate?.versionName}")
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "पब्लिश करने के बाद जब आप GitHub पर releases/version.json और नया APK (उसी keystore से) अपडेट करेंगे, तो हर यूज़र को ऐप खुलते ही अपडेट का पॉपअप अपने-आप दिखेगा।",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                    )
+                }
+            }
+        }
     }
 }
 
