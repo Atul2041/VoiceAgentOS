@@ -1,0 +1,21 @@
+AURA AI — 3D Live Avatar Third-Party Open-Source Notices
+========================================================
+
+1. three (Three.js) — v0.170.0
+   Repository: https://github.com/mrdoob/three.js
+   License: MIT License
+   Copyright (c) 2010-2026 three.js authors
+
+2. @pixiv/three-vrm — v3.3.3
+   Repository: https://github.com/pixiv/three-vrm
+   License: MIT License
+   Copyright (c) 2019-2026 pixiv Inc.
+
+3. Default 3D Character Model — aura_default.vrm ("Sendagaya Shino")
+   Source: https://github.com/madjin/vrm-samples/blob/master/vroid/beta/Sendagaya_Shino.vrm
+   License: CC0 1.0 Universal (Public Domain Dedication)
+   https://creativecommons.org/publicdomain/zero/1.0/
+   Notes: Textures downscaled/re-encoded for mobile APK footprint; all
+   humanoid bones, facial expressions, visemes, and SpringBone physics preserved.
+
+No proprietary assets or code from third-party commercial apps are included.

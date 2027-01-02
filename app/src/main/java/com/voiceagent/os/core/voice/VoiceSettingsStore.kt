@@ -3,19 +3,21 @@ package com.voiceagent.os.core.voice
 import android.content.Context
 
 enum class SttEngineMode(val label: String) {
-    AUTO("Auto (Groq Whisper / Native)"),
+    AUTO("Auto (Open Whisper / Groq / Native)"),
+    SELF_HOSTED_WHISPER("Open Whisper (Faster-Whisper / Whisper.cpp)"),
     GROQ_WHISPER("Groq Whisper v3 Turbo"),
     NATIVE("Android Native STT")
 }
 
 enum class TtsEngineMode(val label: String) {
-    AUTO("Auto (PC Edge-TTS / Cartesia / ElevenLabs / Native)"),
+    AUTO("Auto (Open TTS / PC Edge-TTS / Cartesia / Native)"),
+    OPEN_SOURCE_TTS("Open TTS (Kokoro-82M / Chatterbox / Piper)"),
     PC_EDGE_TTS("Edge-TTS (PC Link • FREE)"),
     OMNIVOICE("OmniVoice Server (Clone)"),
     CARTESIA("Cartesia Sonic TTS"),
     ELEVENLABS("ElevenLabs Flash v2.5"),
     OPENAI_HD("OpenAI HD TTS"),
-    NATIVE("Android Native TTS")
+    NATIVE("Android Neural TTS")
 }
 
 enum class LlmProviderMode(val label: String) {
@@ -44,10 +46,15 @@ data class VoiceSettings(
     val elevenLabsVoiceId: String = "EXAVITQu4vr4xnSDxMaL",
     val openAiApiKey: String = "",
     val omniVoiceUrl: String = "",
+    val openTtsUrl: String = "",
+    val openTtsVoice: String = "af_heart",
+    val openSttUrl: String = "",
     val pcLinkUrl: String = "",
     val pcLinkToken: String = "",
     val pcEdgeVoice: String = "hi-IN-SwaraNeural",
     val useAnimeArtwork: Boolean = true,
+    val use3DAvatar: Boolean = true,
+    val customVrmStamp: Long = 0L,
     val sttMode: SttEngineMode = SttEngineMode.AUTO,
     val ttsMode: TtsEngineMode = TtsEngineMode.AUTO,
     val llmMode: LlmProviderMode = LlmProviderMode.AUTO,
@@ -56,7 +63,7 @@ data class VoiceSettings(
     val characterThemeId: String = "saree",
     val personalityId: String = "professional",
     val autoReplyEnabled: Boolean = false,
-    val autoReplyMessage: String = "मैं अभी व्यस्त हूँ — AURA AI ने आपका मैसेज नोट कर लिया है। जल्दी जवाब दूँगा।",
+    val autoReplyMessage: String = "I am currently busy — AURA AI has noted your message. I will reply shortly.",
     val callAnnouncerEnabled: Boolean = false,
     val githubToken: String = "",
     val githubRepo: String = "",
@@ -79,10 +86,15 @@ object VoiceSettingsStore {
     private const val KEY_ELEVEN_VOICE = "elevenlabs_voice_id"
     private const val KEY_OPENAI = "openai_api_key"
     private const val KEY_OMNIVOICE_URL = "omnivoice_url"
+    private const val KEY_OPEN_TTS_URL = "open_tts_url"
+    private const val KEY_OPEN_TTS_VOICE = "open_tts_voice"
+    private const val KEY_OPEN_STT_URL = "open_stt_url"
     private const val KEY_PC_LINK_URL = "pc_link_url"
     private const val KEY_PC_LINK_TOKEN = "pc_link_token"
     private const val KEY_PC_EDGE_VOICE = "pc_edge_voice"
     private const val KEY_ANIME_ART = "use_anime_artwork"
+    private const val KEY_USE_3D_AVATAR = "use_3d_avatar_v1"
+    private const val KEY_CUSTOM_VRM_STAMP = "custom_vrm_stamp"
     private const val KEY_STT_MODE = "stt_mode"
     private const val KEY_TTS_MODE = "tts_mode"
     private const val KEY_LLM_MODE = "llm_mode"
@@ -120,10 +132,15 @@ object VoiceSettingsStore {
                 ?: "EXAVITQu4vr4xnSDxMaL",
             openAiApiKey = prefs.getString(KEY_OPENAI, "") ?: "",
             omniVoiceUrl = prefs.getString(KEY_OMNIVOICE_URL, "") ?: "",
+            openTtsUrl = prefs.getString(KEY_OPEN_TTS_URL, "") ?: "",
+            openTtsVoice = prefs.getString(KEY_OPEN_TTS_VOICE, "af_heart")?.ifBlank { "af_heart" } ?: "af_heart",
+            openSttUrl = prefs.getString(KEY_OPEN_STT_URL, "") ?: "",
             pcLinkUrl = prefs.getString(KEY_PC_LINK_URL, "") ?: "",
             pcLinkToken = prefs.getString(KEY_PC_LINK_TOKEN, "") ?: "",
             pcEdgeVoice = prefs.getString(KEY_PC_EDGE_VOICE, "hi-IN-SwaraNeural")?.ifBlank { "hi-IN-SwaraNeural" } ?: "hi-IN-SwaraNeural",
             useAnimeArtwork = prefs.getBoolean(KEY_ANIME_ART, true),
+            use3DAvatar = prefs.getBoolean(KEY_USE_3D_AVATAR, true),
+            customVrmStamp = prefs.getLong(KEY_CUSTOM_VRM_STAMP, 0L),
             sttMode = runCatching { SttEngineMode.valueOf(sttName) }.getOrDefault(SttEngineMode.AUTO),
             ttsMode = runCatching { TtsEngineMode.valueOf(ttsName) }.getOrDefault(TtsEngineMode.AUTO),
             llmMode = runCatching { LlmProviderMode.valueOf(llmName) }.getOrDefault(LlmProviderMode.AUTO),
@@ -134,8 +151,8 @@ object VoiceSettingsStore {
             autoReplyEnabled = prefs.getBoolean(KEY_AUTO_REPLY, false),
             autoReplyMessage = prefs.getString(
                 KEY_AUTO_REPLY_MSG,
-                "मैं अभी व्यस्त हूँ — AURA AI ने आपका मैसेज नोट कर लिया है। जल्दी जवाब दूँगा।"
-            ) ?: "मैं अभी व्यस्त हूँ — AURA AI ने आपका मैसेज नोट कर लिया है। जल्दी जवाब दूँगा।",
+                "I am currently busy — AURA AI has noted your message. I will reply shortly."
+            ) ?: "I am currently busy — AURA AI has noted your message. I will reply shortly.",
             callAnnouncerEnabled = prefs.getBoolean(KEY_CALL_ANNOUNCER, false),
             githubToken = prefs.getString(KEY_GH_TOKEN, "") ?: "",
             githubRepo = prefs.getString(KEY_GH_REPO, "") ?: "",
@@ -162,10 +179,15 @@ object VoiceSettingsStore {
             .putString(KEY_ELEVEN_VOICE, settings.elevenLabsVoiceId.trim().ifBlank { "EXAVITQu4vr4xnSDxMaL" })
             .putString(KEY_OPENAI, settings.openAiApiKey.trim())
             .putString(KEY_OMNIVOICE_URL, settings.omniVoiceUrl.trim().trimEnd('/'))
+            .putString(KEY_OPEN_TTS_URL, settings.openTtsUrl.trim().trimEnd('/'))
+            .putString(KEY_OPEN_TTS_VOICE, settings.openTtsVoice.trim().ifBlank { "af_heart" })
+            .putString(KEY_OPEN_STT_URL, settings.openSttUrl.trim().trimEnd('/'))
             .putString(KEY_PC_LINK_URL, settings.pcLinkUrl.trim().trimEnd('/'))
             .putString(KEY_PC_LINK_TOKEN, settings.pcLinkToken.trim())
             .putString(KEY_PC_EDGE_VOICE, settings.pcEdgeVoice.trim().ifBlank { "hi-IN-SwaraNeural" })
             .putBoolean(KEY_ANIME_ART, settings.useAnimeArtwork)
+            .putBoolean(KEY_USE_3D_AVATAR, settings.use3DAvatar)
+            .putLong(KEY_CUSTOM_VRM_STAMP, settings.customVrmStamp)
             .putString(KEY_STT_MODE, settings.sttMode.name)
             .putString(KEY_TTS_MODE, settings.ttsMode.name)
             .putString(KEY_LLM_MODE, settings.llmMode.name)

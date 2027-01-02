@@ -33,6 +33,7 @@ import kotlin.math.sin
 
 fun personaFullDrawable(theme: AuraCharacterTheme): Int = when (theme) {
     AuraCharacterTheme.SAREE -> R.drawable.aura_full_saree
+    AuraCharacterTheme.URMILA -> R.drawable.aura_full_urmila
     AuraCharacterTheme.STUDIO -> R.drawable.aura_full_studio
     AuraCharacterTheme.VIOLET -> R.drawable.aura_full_violet
     AuraCharacterTheme.GREEN -> R.drawable.aura_full_green
@@ -42,6 +43,7 @@ fun personaFullDrawable(theme: AuraCharacterTheme): Int = when (theme) {
 
 fun personaThumbDrawable(theme: AuraCharacterTheme): Int = when (theme) {
     AuraCharacterTheme.SAREE -> R.drawable.aura_full_saree
+    AuraCharacterTheme.URMILA -> R.drawable.aura_full_urmila
     AuraCharacterTheme.STUDIO -> R.drawable.aura_avatar_studio
     AuraCharacterTheme.VIOLET -> R.drawable.aura_avatar_violet
     AuraCharacterTheme.GREEN -> R.drawable.aura_avatar_green
@@ -76,7 +78,8 @@ fun AuraCompanionStage(
     rmsLevel: Float = 0f,
     modifier: Modifier = Modifier,
     bottomFadeAlpha: Float = 0.94f,
-    showAmbientEffects: Boolean = true
+    showAmbientEffects: Boolean = true,
+    showPortrait: Boolean = true
 ) {
     val transition = rememberInfiniteTransition(label = "aura_stage")
 
@@ -149,25 +152,27 @@ fun AuraCompanionStage(
     val translateY = (-8f + breath * 14f)
 
     Box(modifier = modifier.fillMaxSize().background(theme.bgColor)) {
-        // Crossfade smoothly when user switches Persona
-        Crossfade(
-            targetState = theme,
-            animationSpec = tween(550),
-            label = "persona_crossfade"
-        ) { target ->
-            Image(
-                painter = painterResource(id = personaFullDrawable(target)),
-                contentDescription = target.lookTitle,
-                contentScale = ContentScale.Crop,
-                alignment = Alignment.TopCenter,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        scaleX = scale
-                        scaleY = scale
-                        translationY = translateY
-                    }
-            )
+        if (showPortrait) {
+            // Crossfade smoothly when user switches Persona
+            Crossfade(
+                targetState = theme,
+                animationSpec = tween(550),
+                label = "persona_crossfade"
+            ) { target ->
+                Image(
+                    painter = painterResource(id = personaFullDrawable(target)),
+                    contentDescription = target.lookTitle,
+                    contentScale = ContentScale.Crop,
+                    alignment = Alignment.TopCenter,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = scale
+                            scaleY = scale
+                            translationY = translateY
+                        }
+                )
+            }
         }
 
         // Animated voice-reactive aura glow + rising lanterns + twinkling stars

@@ -59,16 +59,20 @@ class MainActivity : ComponentActivity() {
     private lateinit var orchestrator: AgentOrchestrator
     private var pendingConfirmationState = mutableStateOf<PendingConfirmation?>(null)
     private var selectedTabState = mutableIntStateOf(0)
-    private var pendingVisionPrompt = "इस फ़ोटो में क्या दिख रहा है, संक्षेप में बताएं।"
+    private var pendingVisionPrompt = "Describe what you see in this image concisely."
     private var launchCameraAction: (() -> Unit)? = null
 
     private val logs = mutableStateListOf(
         AgentLogEntry(
             id = 1L,
             speaker = "AURA AI",
-            text = "नमस्ते! मैं AURA AI हूँ (${ToolRegistry.count()} टूल्स)। बोलें, टाइप करें या कैमरा बटन से Visual AI चलाएँ।"
+            text = "Hello! I am AURA AI (${ToolRegistry.count()} tools ready). Speak, type, or use the camera button for Visual AI."
         )
     )
+
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.voiceagent.os.core.i18n.AuraLanguageManager.wrapContext(newBase))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -191,9 +195,25 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val voiceSettings by voiceManager.settings.collectAsState()
+            val liveLanguage by voiceManager.language.collectAsState()
+            val activeAppLang = remember(liveLanguage) {
+                com.voiceagent.os.core.i18n.AuraAppLanguage.fromTag(liveLanguage.tag)
+            }
+            val activeStrings = remember(activeAppLang) {
+                com.voiceagent.os.core.i18n.AuraLanguageManager.stringsFor(activeAppLang)
+            }
+            val layoutDir = if (activeAppLang.isRtl) {
+                androidx.compose.ui.unit.LayoutDirection.Rtl
+            } else {
+                androidx.compose.ui.unit.LayoutDirection.Ltr
+            }
             val characterTheme = remember(voiceSettings.characterThemeId) {
                 AuraCharacterTheme.fromId(voiceSettings.characterThemeId)
             }
+            androidx.compose.runtime.CompositionLocalProvider(
+                com.voiceagent.os.core.i18n.LocalAuraStrings provides activeStrings,
+                androidx.compose.ui.platform.LocalLayoutDirection provides layoutDir
+            ) {
             VoiceAgentTheme(characterTheme = characterTheme) {
                 var showSplash by remember { mutableStateOf(true) }
                 var pinUnlocked by remember {
@@ -201,8 +221,14 @@ class MainActivity : ComponentActivity() {
                 }
                 val licenseState by com.voiceagent.os.core.license.AuraLicenseManager.state.collectAsState()
                 LaunchedEffect(Unit) {
-                    val savedTag = com.voiceagent.os.core.settings.AuraPreferencesStore.load(this@MainActivity).spokenLanguageTag
-                    voiceManager.setLanguage(com.voiceagent.os.core.voice.VoiceLanguage.fromTag(savedTag))
+                    val savedAppLang = com.voiceagent.os.core.i18n.AuraLanguageManager.getActiveLanguage(this@MainActivity)
+                    voiceManager.setLanguage(com.voiceagent.os.core.voice.VoiceLanguage.fromTag(savedAppLang.tag))
+                    val str = com.voiceagent.os.core.i18n.AuraLanguageManager.stringsFor(savedAppLang)
+                    if (logs.size == 1 && logs[0].id == 1L) {
+                        logs[0] = logs[0].copy(
+                            text = String.format(str.welcomeMessage, voiceSettings.assistantName.ifBlank { "AURA AI" }, ToolRegistry.count())
+                        )
+                    }
                     com.voiceagent.os.core.license.AuraLicenseManager.refreshStatus(this@MainActivity)
                     com.voiceagent.os.core.license.AuraLicenseManager.syncLicenseFromGitHub(this@MainActivity, silent = true)
                 }
@@ -320,12 +346,16 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                val speakingText by voiceManager.speakingText.collectAsState()
+                val speechRate by voiceManager.speechRate.collectAsState()
                 AgentHomeScreen(
                     selectedTab = selectedTab,
                     onSelectTab = { selectedTabState.intValue = it },
                     agentState = agentState,
                     partialTranscript = partialTranscript,
                     rmsLevel = rmsLevel,
+                    speakingText = speakingText,
+                    speechRate = speechRate,
                     isMuted = isMuted,
                     isHandsFree = isHandsFree,
                     isWakeWordEnabled = isWakeWordEnabled,
@@ -357,7 +387,7 @@ class MainActivity : ComponentActivity() {
                     onToggleHandsFree = {
                         voiceManager.toggleHandsFree()
                         val mode = if (voiceManager.isHandsFree.value) "Auto (Hands-Free)" else "Tap"
-                        appendLog("System", "वॉइस मोड: $mode")
+                        appendLog("System", "Voice mode: $mode")
                     },
                     onToggleWakeWord = {
                         voiceManager.toggleWakeWord()
@@ -370,16 +400,18 @@ class MainActivity : ComponentActivity() {
                     },
                     onToggleLanguage = {
                         val next = when (language) {
+                            VoiceLanguage.ENGLISH_US -> VoiceLanguage.HINDI
                             VoiceLanguage.HINDI -> VoiceLanguage.GUJARATI
-                            VoiceLanguage.GUJARATI -> VoiceLanguage.ENGLISH
-                            else -> VoiceLanguage.HINDI
+                            VoiceLanguage.GUJARATI -> VoiceLanguage.ARABIC
+                            VoiceLanguage.ARABIC -> VoiceLanguage.SPANISH
+                            else -> VoiceLanguage.ENGLISH_US
                         }
+                        com.voiceagent.os.core.i18n.AuraLanguageManager.setAppLanguageTag(this@MainActivity, next.tag)
                         voiceManager.setLanguage(next)
-                        com.voiceagent.os.core.settings.AuraPreferencesStore.setSpokenLanguageTag(this@MainActivity, next.tag)
-                        appendLog("System", "भाषा बदली गई: ${next.label}")
+                        appendLog("System", "Language switched: ${next.label}")
                     },
                     onLaunchCameraVision = {
-                        pendingVisionPrompt = "इस फ़ोटो में क्या दिख रहा है, संक्षेप में बताएं।"
+                        pendingVisionPrompt = "Describe what you see in this image concisely."
                         launchCameraAction?.invoke()
                     },
                     onRunTool = { toolName, params ->
@@ -407,13 +439,12 @@ class MainActivity : ComponentActivity() {
                         voiceManager.updateSettings(newSettings)
                         val summary =
                             "${newSettings.assistantName} • ${voiceManager.activeBrainLabel()} • ${voiceManager.activeTtsLabel()}"
-                        appendLog("System", "सेटिंग्स सेव हुईं: $summary")
+                        appendLog("System", "Settings saved: $summary")
                     },
                     onTestProVoice = {
                         val s = voiceManager.settings.value
-                        voiceManager.speak(
-                            "नमस्ते! ${s.assistantName} अब ${ToolRegistry.count()} टूल्स, स्टडी मोड, ड्राइविंग मोड और स्मार्ट ऑटोमेशन के साथ तैयार है।"
-                        )
+                        val greeting = com.voiceagent.os.core.i18n.AuraLanguageManager.stringsFor(activeAppLang).welcomeMessage
+                        voiceManager.speak(String.format(greeting, s.assistantName, ToolRegistry.count()))
                     },
                     onRequestPermissions = { permissions ->
                         permissionLauncher.launch(permissions.toTypedArray())
@@ -426,7 +457,10 @@ class MainActivity : ComponentActivity() {
                     },
                     onSelectLanguage = { lang ->
                         voiceManager.setLanguage(lang)
-                        appendLog("System", "भाषा बदली गई: ${lang.label}")
+                        appendLog("System", "Language updated: ${lang.label}")
+                    },
+                    onSpeakTypingEcho = { word ->
+                        voiceManager.speakTypingEcho(word)
                     }
                 )
 
@@ -478,11 +512,12 @@ class MainActivity : ComponentActivity() {
                                 enabled = !updateState.downloading,
                                 onClick = { AuraUpdateChecker.dismissDialog() }
                             ) {
-                                Text("बाद में")
+                                Text("Later")
                             }
                         }
                     )
                 }
+            }
             }
         }
     }
@@ -496,7 +531,7 @@ class MainActivity : ComponentActivity() {
             voiceManager.setThinking()
             val tool = ToolRegistry.getTool(toolName)
             val result = tool?.execute(this@MainActivity, params)
-            val reply = result?.message ?: "टूल '$toolName' नहीं मिला।"
+            val reply = result?.message ?: "Tool '$toolName' not found."
             appendLog("Agent", reply)
             voiceManager.setIdle()
             voiceManager.speak(reply)
@@ -508,14 +543,14 @@ class MainActivity : ComponentActivity() {
         val lower = text.trim().lowercase()
         if (lower.contains("driving mode band") || lower.contains("driving mode off") || lower.contains("ड्राइविंग मोड बंद")) {
             com.voiceagent.os.core.settings.AuraPreferencesStore.setDrivingMode(this, false)
-            val msg = "ड्राइविंग मोड बंद कर दिया गया है। अब सभी कॉल्स रिंग होंगी।"
+            val msg = "Driving mode turned off. All incoming calls will now ring normally."
             appendLog("System", msg)
             voiceManager.speak(msg)
             return
         }
         if (lower.contains("driving mode chalu") || lower.contains("driving mode on") || lower.contains("ड्राइविंग मोड चालू")) {
             com.voiceagent.os.core.settings.AuraPreferencesStore.setDrivingMode(this, true)
-            val msg = "ड्राइविंग मोड चालू कर दिया गया है (अधिकतम 60 मिनट के लिए)।"
+            val msg = "Driving mode enabled (auto-off after 60 minutes)."
             appendLog("System", msg)
             voiceManager.speak(msg)
             return

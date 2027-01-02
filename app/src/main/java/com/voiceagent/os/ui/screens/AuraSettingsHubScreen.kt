@@ -572,7 +572,7 @@ fun AuraSettingsHubScreen(
                             onClick = {
                                 val clean = assistantName.trim().ifBlank { "AURA AI" }
                                 onSaveVoiceSettings(voiceSettings.copy(assistantName = clean))
-                                toastMsg = "नाम अपडेट हो गया: $clean"
+                                toastMsg = "Assistant name updated: $clean"
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = HubGold, contentColor = Color(0xFF171207)),
                             shape = RoundedCornerShape(12.dp)
@@ -583,7 +583,7 @@ fun AuraSettingsHubScreen(
                             onToggleWakeWord()
                         }
                         OutlinedButton(onClick = onOpenPersonaGallery, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
-                            Text("Open Persona Gallery", color = HubGold, fontWeight = FontWeight.SemiBold)
+                            Text("Open Persona Studio (3D & Urmila)", color = HubGold, fontWeight = FontWeight.SemiBold)
                         }
                     }
 
@@ -601,17 +601,156 @@ fun AuraSettingsHubScreen(
                         Text(prefs.companionTone.desc, fontSize = 11.5.sp, color = HubTeal)
                     }
 
-                    HubCard("Spoken Language") {
-                        Text("Selected language for speech recognition and replies.", fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.65f))
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            VoiceLanguage.entries.forEach { lang ->
-                                HubChip(lang.label, currentLanguage == lang) {
-                                    AuraPreferencesStore.setSpokenLanguageTag(context, lang.tag)
-                                    onSelectLanguage(lang)
-                                    reload()
-                                    toastMsg = "भाषा सेट हो गई: ${lang.label}"
+                    // Full Global + Indian Language & Live Read/Write Sync Card
+                    val langSavedTag = remember(currentLanguage) {
+                        com.voiceagent.os.core.i18n.AuraLanguageManager.getSavedSelectionTag(context)
+                    }
+                    var langQuery by remember { mutableStateOf("") }
+                    var speakTyping by remember {
+                        mutableStateOf(com.voiceagent.os.core.i18n.AuraLanguageManager.isSpeakWhileTyping(context))
+                    }
+                    var liveCaps by remember {
+                        mutableStateOf(com.voiceagent.os.core.i18n.AuraLanguageManager.isLiveCaptionsEnabled(context))
+                    }
+                    var writeListen by remember {
+                        mutableStateOf(com.voiceagent.os.core.i18n.AuraLanguageManager.isWriteWhileSpeakingEnabled(context))
+                    }
+
+                    HubCard("Language & Speech Sync (35+)") {
+                        Text(
+                            "Changes app UI text, AI replies, speech input (STT) & spoken voice (TTS).",
+                            fontSize = 11.5.sp,
+                            color = Color.White.copy(alpha = 0.68f)
+                        )
+                        OutlinedTextField(
+                            value = langQuery,
+                            onValueChange = { langQuery = it },
+                            placeholder = { Text("Search language (e.g. Hindi, Gujarati, Arabic, Spanish)...", fontSize = 12.sp) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        val isSys = langSavedTag.equals(com.voiceagent.os.core.i18n.AuraAppLanguage.SYSTEM_TAG, true)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            HubChip("System Language", isSys) {
+                                val resolved = com.voiceagent.os.core.i18n.AuraAppLanguage.resolveDeviceLanguage()
+                                com.voiceagent.os.core.i18n.AuraLanguageManager.setAppLanguageTag(
+                                    context,
+                                    com.voiceagent.os.core.i18n.AuraAppLanguage.SYSTEM_TAG
+                                )
+                                onSelectLanguage(VoiceLanguage.fromTag(resolved.tag))
+                                reload()
+                                toastMsg = "Using system language: ${resolved.label}"
+                            }
+                        }
+                        val q = langQuery.trim().lowercase()
+                        val filteredGlobal = com.voiceagent.os.core.i18n.AuraAppLanguage.entries.filter {
+                            it.region == com.voiceagent.os.core.i18n.AuraLangRegion.GLOBAL &&
+                                (q.isBlank() || it.label.lowercase().contains(q) || it.nativeLabel.lowercase().contains(q) || it.tag.lowercase().contains(q))
+                        }
+                        val filteredIndia = com.voiceagent.os.core.i18n.AuraAppLanguage.entries.filter {
+                            it.region == com.voiceagent.os.core.i18n.AuraLangRegion.INDIA &&
+                                (q.isBlank() || it.label.lowercase().contains(q) || it.nativeLabel.lowercase().contains(q) || it.tag.lowercase().contains(q))
+                        }
+                        if (filteredGlobal.isNotEmpty()) {
+                            Text("Global Languages", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = HubGold)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                filteredGlobal.forEach { appLang ->
+                                    val sel = !isSys && currentLanguage.tag.equals(appLang.tag, true)
+                                    HubChip("${appLang.nativeLabel} (${appLang.label})", sel) {
+                                        com.voiceagent.os.core.i18n.AuraLanguageManager.setAppLanguageTag(context, appLang.tag)
+                                        onSelectLanguage(VoiceLanguage.fromTag(appLang.tag))
+                                        reload()
+                                        toastMsg = "Language set to ${appLang.label}"
+                                    }
                                 }
                             }
+                        }
+                        if (filteredIndia.isNotEmpty()) {
+                            Text("Indian Languages (22 Scheduled)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = HubGold)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                filteredIndia.forEach { appLang ->
+                                    val sel = !isSys && currentLanguage.tag.equals(appLang.tag, true)
+                                    HubChip("${appLang.nativeLabel} (${appLang.label})", sel) {
+                                        com.voiceagent.os.core.i18n.AuraLanguageManager.setAppLanguageTag(context, appLang.tag)
+                                        onSelectLanguage(VoiceLanguage.fromTag(appLang.tag))
+                                        reload()
+                                        toastMsg = "Language set to ${appLang.label}"
+                                    }
+                                }
+                            }
+                        }
+                        HubToggle(
+                            "Speak while typing",
+                            "Read words aloud as you finish typing each word",
+                            speakTyping
+                        ) {
+                            speakTyping = it
+                            com.voiceagent.os.core.i18n.AuraLanguageManager.setSpeakWhileTyping(context, it)
+                        }
+                        HubToggle(
+                            "Write live captions while speaking",
+                            "Reveal spoken reply word-by-word on screen in real time",
+                            liveCaps
+                        ) {
+                            liveCaps = it
+                            com.voiceagent.os.core.i18n.AuraLanguageManager.setLiveCaptionsEnabled(context, it)
+                        }
+                        HubToggle(
+                            "Write transcript live while listening",
+                            "Stream your voice directly into the input box as you speak",
+                            writeListen
+                        ) {
+                            writeListen = it
+                            com.voiceagent.os.core.i18n.AuraLanguageManager.setWriteWhileSpeakingEnabled(context, it)
+                        }
+                    }
+
+                    // Open-Source Voice Engines (Kokoro-82M / Chatterbox / VoxCPM2 / Faster-Whisper)
+                    var openTtsUrl by remember(voiceSettings.openTtsUrl) { mutableStateOf(voiceSettings.openTtsUrl) }
+                    var openTtsVoice by remember(voiceSettings.openTtsVoice) { mutableStateOf(voiceSettings.openTtsVoice) }
+                    var openSttUrl by remember(voiceSettings.openSttUrl) { mutableStateOf(voiceSettings.openSttUrl) }
+                    HubCard("Open-Source Voice (Kokoro / Chatterbox / Whisper)") {
+                        Text(
+                            "Connect any free MIT/Apache-2.0 OpenAI-compatible voice server (Kokoro-FastAPI, Chatterbox, Piper, Faster-Whisper, Whisper.cpp). Blank = built-in Neural TTS/STT.",
+                            fontSize = 11.sp,
+                            color = Color.White.copy(alpha = 0.68f)
+                        )
+                        OutlinedTextField(
+                            value = openTtsUrl,
+                            onValueChange = { openTtsUrl = it },
+                            label = { Text("Open TTS Server URL (e.g. http://192.168.1.5:8880)", fontSize = 11.sp) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = openTtsVoice,
+                            onValueChange = { openTtsVoice = it },
+                            label = { Text("Voice ID (e.g. af_heart, hf_alpha)", fontSize = 11.sp) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = openSttUrl,
+                            onValueChange = { openSttUrl = it },
+                            label = { Text("Open Whisper STT URL (e.g. http://192.168.1.5:8000)", fontSize = 11.sp) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Button(
+                            onClick = {
+                                onSaveVoiceSettings(
+                                    voiceSettings.copy(
+                                        openTtsUrl = openTtsUrl.trim().trimEnd('/'),
+                                        openTtsVoice = openTtsVoice.trim().ifBlank { "af_heart" },
+                                        openSttUrl = openSttUrl.trim().trimEnd('/')
+                                    )
+                                )
+                                toastMsg = "Open-source voice servers saved."
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = HubGold, contentColor = Color(0xFF171207)),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text("Save Voice Endpoints", fontWeight = FontWeight.Bold)
                         }
                     }
 

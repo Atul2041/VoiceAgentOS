@@ -1,5 +1,6 @@
 package com.voiceagent.os.ui.screens
 
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -117,6 +118,8 @@ fun AgentHomeScreen(
     agentState: AgentState,
     partialTranscript: String,
     rmsLevel: Float,
+    speakingText: String = "",
+    speechRate: Float = 1.0f,
     isMuted: Boolean,
     isHandsFree: Boolean,
     isWakeWordEnabled: Boolean,
@@ -146,8 +149,10 @@ fun AgentHomeScreen(
     onRequestPermissions: (List<String>) -> Unit,
     onOpenSpecialPermission: (SpecialPermission) -> Unit,
     onSpeakLesson: (String) -> Unit = {},
-    onSelectLanguage: (VoiceLanguage) -> Unit = {}
+    onSelectLanguage: (VoiceLanguage) -> Unit = {},
+    onSpeakTypingEcho: (String) -> Unit = {}
 ) {
+    val ctx = LocalContext.current
     var commandInput by remember { mutableStateOf("") }
     var settingsSubTab by remember { mutableIntStateOf(0) }
     var showClassicVoiceEngine by remember { mutableStateOf(false) }
@@ -167,6 +172,18 @@ fun AgentHomeScreen(
         AuraPersonality.fromId(voiceSettings.personalityId)
     }
     val assistantName = voiceSettings.assistantName.ifBlank { "AURA AI" }
+    val hubPrefs = remember(selectedTab, showPersonaGallery, activePanel) {
+        com.voiceagent.os.core.settings.AuraPreferencesStore.load(ctx)
+    }
+    val speakTypingOn = remember(selectedTab, activePanel) {
+        com.voiceagent.os.core.i18n.AuraLanguageManager.isSpeakWhileTyping(ctx)
+    }
+    val liveCaptionsOn = remember(selectedTab, activePanel) {
+        com.voiceagent.os.core.i18n.AuraLanguageManager.isLiveCaptionsEnabled(ctx)
+    }
+    val writeListenOn = remember(selectedTab, activePanel) {
+        com.voiceagent.os.core.i18n.AuraLanguageManager.isWriteWhileSpeakingEnabled(ctx)
+    }
 
     if (showPrivacy) {
         AuraPrivacyDialog(onDismiss = { showPrivacy = false })
@@ -178,6 +195,14 @@ fun AgentHomeScreen(
     if (showPersonaGallery) {
         AuraPersonaGalleryScreen(
             activeTheme = characterTheme,
+            use3DAvatar = voiceSettings.use3DAvatar,
+            customVrmStamp = voiceSettings.customVrmStamp,
+            onToggle3DAvatar = { enabled ->
+                onSaveVoiceSettings(voiceSettings.copy(use3DAvatar = enabled))
+            },
+            onCustomVrmChanged = { stamp ->
+                onSaveVoiceSettings(voiceSettings.copy(customVrmStamp = stamp, use3DAvatar = true))
+            },
             onApplyTheme = { newTheme ->
                 onSaveVoiceSettings(voiceSettings.copy(characterThemeId = newTheme.id))
                 showPersonaGallery = false
@@ -295,16 +320,16 @@ fun AgentHomeScreen(
     if (pendingConfirmation != null) {
         AlertDialog(
             onDismissRequest = { onConfirmAction(false) },
-            title = { Text("अनुमति कन्फर्म करें") },
+            title = { Text(com.voiceagent.os.core.i18n.LocalAuraStrings.current.confirmAction) },
             text = { Text(pendingConfirmation.summary) },
             confirmButton = {
                 Button(onClick = { onConfirmAction(true) }) {
-                    Text("हाँ, करें")
+                    Text(com.voiceagent.os.core.i18n.LocalAuraStrings.current.yesProceed)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { onConfirmAction(false) }) {
-                    Text("रद्द करें")
+                    Text(com.voiceagent.os.core.i18n.LocalAuraStrings.current.cancel)
                 }
             }
         )
@@ -385,6 +410,14 @@ fun AgentHomeScreen(
                     agentState = agentState,
                     partialTranscript = partialTranscript,
                     rmsLevel = rmsLevel,
+                    speakingText = speakingText,
+                    speechRate = speechRate,
+                    use3DAvatar = voiceSettings.use3DAvatar,
+                    customVrmStamp = voiceSettings.customVrmStamp,
+                    batterySaver = hubPrefs.batterySaverEnabled,
+                    speakWhileTyping = speakTypingOn,
+                    liveCaptionsEnabled = liveCaptionsOn,
+                    writeWhileSpeakingEnabled = writeListenOn,
                     isMuted = isMuted,
                     logs = logs,
                     commandInput = commandInput,
@@ -395,6 +428,7 @@ fun AgentHomeScreen(
                             commandInput = ""
                         }
                     },
+                    onSpeakTypingEcho = onSpeakTypingEcho,
                     onOpenMenu = { scope.launch { drawerState.open() } },
                     onOpenPersonaGallery = { showPersonaGallery = true },
                     onOpenWhiteboard = {

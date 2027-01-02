@@ -27,7 +27,7 @@ object ProVoiceClients {
         languageCode: String
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
-            val langIso = if (languageCode.startsWith("hi")) "hi" else "en"
+            val langIso = languageCode.substringBefore("-").lowercase().ifBlank { "en" }
             val body = MultipartBody.Builder()
                 .setType(MultipartBody.FORM)
                 .addFormDataPart(
@@ -52,6 +52,91 @@ object ProVoiceClients {
                     throw IllegalStateException("Groq STT (${response.code}): ${extractError(raw)}")
                 }
                 JSONObject(raw).optString("text").trim()
+            }
+        }
+    }
+
+    /**
+     * Open-Source Self-Hosted STT (Faster-Whisper / Whisper.cpp / Speaches / LocalAI).
+     * Expects an OpenAI-compatible POST /v1/audio/transcriptions endpoint.
+     */
+    suspend fun transcribeWithSelfHostedWhisper(
+        audioFile: File,
+        serverUrl: String,
+        languageCode: String
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val base = serverUrl.trim().trimEnd('/')
+            require(base.startsWith("http://") || base.startsWith("https://")) { "Invalid STT server URL" }
+            val endpoint = if (base.endsWith("/audio/transcriptions")) base else "$base/v1/audio/transcriptions"
+            val langIso = languageCode.substringBefore("-").lowercase().ifBlank { "en" }
+            val body = MultipartBody.Builder()
+                .setType(MultipartBody.FORM)
+                .addFormDataPart(
+                    "file",
+                    audioFile.name,
+                    audioFile.asRequestBody("audio/mp4".toMediaType())
+                )
+                .addFormDataPart("model", "whisper-1")
+                .addFormDataPart("language", langIso)
+                .addFormDataPart("response_format", "json")
+                .build()
+
+            val request = Request.Builder()
+                .url(endpoint)
+                .post(body)
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                val raw = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    throw IllegalStateException("Open Whisper STT (${response.code}): ${extractError(raw)}")
+                }
+                JSONObject(raw).optString("text").trim()
+            }
+        }
+    }
+
+    /**
+     * Open-Source Self-Hosted TTS (Kokoro-82M FastAPI / Chatterbox MIT / VoxCPM2 / Piper / Sherpa-ONNX HTTP).
+     * Expects an OpenAI-compatible POST /v1/audio/speech endpoint returning audio/mpeg or audio/wav.
+     */
+    suspend fun synthesizeWithOpenSourceTts(
+        context: Context,
+        text: String,
+        serverUrl: String,
+        voiceName: String,
+        languageCode: String
+    ): Result<File> = withContext(Dispatchers.IO) {
+        runCatching {
+            val base = serverUrl.trim().trimEnd('/')
+            require(base.startsWith("http://") || base.startsWith("https://")) { "Invalid Open TTS URL" }
+            val endpoint = if (base.endsWith("/audio/speech")) base else "$base/v1/audio/speech"
+            val voice = voiceName.trim().ifBlank {
+                if (languageCode.startsWith("hi", true)) "hf_alpha" else "af_heart"
+            }
+            val payload = JSONObject()
+                .put("model", "kokoro")
+                .put("input", text)
+                .put("voice", voice)
+                .put("response_format", "mp3")
+
+            val request = Request.Builder()
+                .url(endpoint)
+                .post(payload.toString().toRequestBody("application/json".toMediaType()))
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    val err = response.body?.string().orEmpty()
+                    throw IllegalStateException("Open TTS (${response.code}): ${extractError(err)}")
+                }
+                val bytes = response.body?.bytes()
+                    ?: throw IllegalStateException("Empty audio from Open TTS server")
+                val ext = if (response.header("Content-Type")?.contains("wav", true) == true) "wav" else "mp3"
+                val outFile = File(context.cacheDir, "tts_open_${System.currentTimeMillis()}.$ext")
+                outFile.writeBytes(bytes)
+                outFile
             }
         }
     }
@@ -133,7 +218,7 @@ object ProVoiceClients {
         languageCode: String
     ): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
-            val langIso = if (languageCode.startsWith("hi")) "hi" else "en"
+            val langIso = languageCode.substringBefore("-").lowercase().ifBlank { "en" }
             val payload = JSONObject()
                 .put("model_id", "sonic-2")
                 .put("transcript", text)
@@ -180,7 +265,7 @@ object ProVoiceClients {
         languageCode: String
     ): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
-            val langName = if (languageCode.startsWith("hi")) "Hindi" else "English"
+            val langName = com.voiceagent.os.core.i18n.AuraAppLanguage.fromTag(languageCode).label
             val payload = JSONObject()
                 .put("text", text)
                 .put("language", langName)

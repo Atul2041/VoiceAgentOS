@@ -1,6 +1,6 @@
 {
-  "versionCode": 35,
-  "versionName": "3.7.0",
-  "apkUrl": "https://github.com/Atul2041/VoiceAgentOS/raw/main/releases/AURA-AI-v3.7.0.apk",
-  "notes": "Brand-new custom AURA AI adaptive app icon & in-app crest: original golden celestial halo companion portrait with bold 'AURA AI' lettering (safe-zone padded for Samsung squircle & circle masks)."
+  "versionCode": 36,
+  "versionName": "3.8.0",
+  "apkUrl": "https://github.com/Atul2041/VoiceAgentOS/raw/main/releases/AURA-AI-v3.8.0.apk",
+  "notes": "Live 3D Animated VRM Avatar across ALL personas (MIT three.js + @pixiv/three-vrm + CC0 Sendagaya Shino model, real blinking, 5-viseme lip-sync, gestures, hair physics & custom .vrm loader), NEW Urmila Royal Saree persona (original Banarasi saree art + 3D bindi, antique-gold nath & pearl jhumkas), English default UI with 35+ Global & 22 Scheduled Indian Languages + live speak/write sync, and Open-Source Voice Engines (Kokoro-82M / Chatterbox / Piper / Faster-Whisper endpoints + smart Neural TTS voice selector)."
 }

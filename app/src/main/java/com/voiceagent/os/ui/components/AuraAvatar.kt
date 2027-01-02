@@ -228,6 +228,7 @@ fun AuraCharacterView(
     if (useAnimeArtwork) {
         val portraitRes = when (characterTheme) {
             AuraCharacterTheme.SAREE -> R.drawable.aura_full_saree
+            AuraCharacterTheme.URMILA -> R.drawable.aura_full_urmila
             AuraCharacterTheme.STUDIO -> R.drawable.aura_avatar_studio
             AuraCharacterTheme.GREEN -> R.drawable.aura_avatar_green
             AuraCharacterTheme.VIOLET -> R.drawable.aura_avatar_violet

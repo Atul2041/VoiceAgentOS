@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <title>AURA 3D Live Stage</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent;
+      touch-action: manipulation;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    #aura-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      background: transparent;
+    }
+    #loading-pill {
+      position: fixed;
+      top: 42%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      padding: 8px 16px;
+      border-radius: 999px;
+      font: 600 12px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #fde68a;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(243, 198, 110, 0.42);
+      backdrop-filter: blur(8px);
+      transition: opacity 0.35s ease;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="aura-canvas"></canvas>
+  <div id="loading-pill">Loading 3D Avatar...</div>
+  <script src="./aura-avatar.bundle.js"></script>
+</body>
+</html>

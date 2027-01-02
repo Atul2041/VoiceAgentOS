@@ -30,6 +30,20 @@ enum class AuraCharacterTheme(
         tagline = "A warm, helpful companion who stays with you all day.",
         caption = "Sage-green & gold silk saree, moonlit lanterns"
     ),
+    URMILA(
+        id = "urmila",
+        label = "Urmila Royal Saree",
+        primaryHex = 0xFFF3C66E,
+        secondaryHex = 0xFFD9466E,
+        tertiaryHex = 0xFFFFE1A8,
+        bgHex = 0xFF140814,
+        surfaceHex = 0xFF281020,
+        surfaceVariantHex = 0xFF3E1930,
+        personaGroup = "Urmila",
+        lookTitle = "Urmila — royal saree",
+        tagline = "Graceful traditional companion styled with Banarasi silk, jhumkas & nath.",
+        caption = "Crimson & gold Banarasi saree, jhumkas, delicate nath, bindi & rose lips"
+    ),
     STUDIO(
         id = "studio",
         label = "AURA Cyber",

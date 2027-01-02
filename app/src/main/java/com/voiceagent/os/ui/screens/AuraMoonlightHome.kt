@@ -61,8 +61,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -85,9 +87,12 @@ import com.voiceagent.os.core.agent.AuraCharacterTheme
 import com.voiceagent.os.core.agent.AuraPersonality
 import com.voiceagent.os.core.agent.QuantumBrainEngine
 import com.voiceagent.os.core.agent.UserProfileStore
+import com.voiceagent.os.core.i18n.AuraStrings
+import com.voiceagent.os.core.i18n.LocalAuraStrings
 import com.voiceagent.os.core.voice.AgentLogEntry
 import com.voiceagent.os.core.voice.AgentState
-import com.voiceagent.os.ui.components.AuraCompanionStage
+import com.voiceagent.os.ui.components.Aura3DAvatarStage
+import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -105,20 +110,21 @@ private fun readLiveRamUsedPercent(context: Context): Int = runCatching {
     if (mi.totalMem <= 0L) 0 else (((mi.totalMem - mi.availMem) * 100L) / mi.totalMem).toInt().coerceIn(0, 100)
 }.getOrDefault(0)
 
-private fun timeGreeting(): String {
+private fun timeGreeting(s: AuraStrings): String {
     val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
     return when (hour) {
-        in 0..4 -> "Still up,"
-        in 5..11 -> "Good morning,"
-        in 12..16 -> "Good afternoon,"
-        in 17..21 -> "Good evening,"
-        else -> "Still up,"
+        in 0..4 -> s.greetLateNight
+        in 5..11 -> s.greetMorning
+        in 12..16 -> s.greetAfternoon
+        in 17..21 -> s.greetEvening
+        else -> s.greetLateNight
     }
 }
 
 /**
- * Full-bleed moonlit companion Home HUD matching the reference glassmorphism layout,
- * powered 100% by live device metrics, real AURA voice state, and original animated artwork.
+ * Full-bleed moonlit companion Home HUD powered by the live 3D VRM avatar stage,
+ * localized system strings (English default + 35+ world/Indian languages),
+ * live captions while speaking, and real-time voice/typing sync.
  */
 @Composable
 fun AuraMoonlightHome(
@@ -128,11 +134,20 @@ fun AuraMoonlightHome(
     agentState: AgentState,
     partialTranscript: String,
     rmsLevel: Float,
+    speakingText: String = "",
+    speechRate: Float = 1.0f,
+    use3DAvatar: Boolean = true,
+    customVrmStamp: Long = 0L,
+    batterySaver: Boolean = false,
+    speakWhileTyping: Boolean = false,
+    liveCaptionsEnabled: Boolean = true,
+    writeWhileSpeakingEnabled: Boolean = true,
     isMuted: Boolean,
     logs: List<AgentLogEntry>,
     commandInput: String,
     onCommandInputChange: (String) -> Unit,
     onSendCommand: (String) -> Unit,
+    onSpeakTypingEcho: (String) -> Unit = {},
     onOpenMenu: () -> Unit,
     onOpenPersonaGallery: () -> Unit,
     onOpenWhiteboard: () -> Unit,
@@ -144,6 +159,7 @@ fun AuraMoonlightHome(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val s = LocalAuraStrings.current
     val qTelemetry by QuantumBrainEngine.telemetry.collectAsState()
     val batteryPct = remember(agentState, logs.size) { readLiveBatteryPercent(context) }
     val ramPct = remember(agentState, logs.size) { readLiveRamUsedPercent(context) }
@@ -153,25 +169,49 @@ fun AuraMoonlightHome(
     }
     val dayNum = remember { SimpleDateFormat("d", Locale.getDefault()).format(Date()) }
     val dayMonth = remember { SimpleDateFormat("EEE, MMM", Locale.getDefault()).format(Date()) }
-    val greeting = remember { timeGreeting() }
+    val greeting = remember(s.langTag) { timeGreeting(s) }
 
     val latestReply = logs.firstOrNull { it.speaker != "You" && it.speaker != "System" }
     var showReplyBubble by remember(latestReply?.id) {
         mutableStateOf(latestReply != null && latestReply.id != 1L)
     }
 
+    // Write live typewriter caption synchronized with spoken text
+    val activeSpeechFull = if (speakingText.isNotBlank()) speakingText else latestReply?.text.orEmpty()
+    var revealedWords by remember(activeSpeechFull, agentState) { mutableIntStateOf(0) }
+    LaunchedEffect(activeSpeechFull, agentState, liveCaptionsEnabled, speechRate) {
+        if (!liveCaptionsEnabled || agentState != AgentState.SPEAKING || activeSpeechFull.isBlank()) {
+            revealedWords = Int.MAX_VALUE
+            return@LaunchedEffect
+        }
+        val words = activeSpeechFull.trim().split(Regex("\\s+"))
+        revealedWords = 1
+        val stepMs = (280L / speechRate.coerceIn(0.7f, 1.5f)).toLong().coerceIn(130L, 420L)
+        for (i in 2..words.size) {
+            delay(stepMs)
+            revealedWords = i
+        }
+    }
+
     val glassSurface = Color(0xFF1A264A).copy(alpha = 0.66f)
     val glassBorder = Color.White.copy(alpha = 0.16f)
     val gold = Color(0xFFF3C66E)
+    val shortName = assistantName.removeSuffix(" AI").ifBlank { "AURA" }
 
     Box(modifier = modifier.fillMaxSize()) {
-        // Living full-bleed moonlit animated portrait stage
-        AuraCompanionStage(
+        // Living full-bleed 3D VRM avatar stage across ALL personas (seamless 2D fallback)
+        Aura3DAvatarStage(
             theme = characterTheme,
             agentState = agentState,
             rmsLevel = rmsLevel,
+            speakingText = speakingText,
+            speechRate = speechRate,
+            use3DAvatar = use3DAvatar,
+            customVrmStamp = customVrmStamp,
+            batterySaver = batterySaver,
             bottomFadeAlpha = 0.90f,
-            showAmbientEffects = true
+            showAmbientEffects = true,
+            interactiveTap = true
         )
 
         Column(
@@ -201,7 +241,7 @@ fun AuraMoonlightHome(
                 }
                 Spacer(modifier = Modifier.width(12.dp))
                 Text(
-                    text = assistantName.removeSuffix(" AI").ifBlank { "AURA" },
+                    text = shortName,
                     fontSize = 21.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = Color.White,
@@ -237,7 +277,7 @@ fun AuraMoonlightHome(
                 }
             }
 
-            // Floating Greeting (Left) + Live Battery/Q-Brain Pill (Right)
+            // Floating Greeting (Left) + Live Q-Brain Pill (Right)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -286,16 +326,21 @@ fun AuraMoonlightHome(
                 }
             }
 
-            // Unobstructed Breathing Companion Portrait Space
+            // Unobstructed Breathing 3D Companion Space
             Spacer(modifier = Modifier.weight(1f))
 
-            // Live Listening Transcript or Latest Reply Glass Bubble
+            // Live Listening Transcript or Synchronized Speaking Typewriter Caption Bubble
             AnimatedVisibility(visible = agentState != AgentState.IDLE || (showReplyBubble && latestReply != null)) {
                 val displayText = when {
                     agentState == AgentState.LISTENING && partialTranscript.isNotBlank() -> partialTranscript
-                    agentState == AgentState.LISTENING -> "सुन रही हूँ..."
-                    agentState == AgentState.THINKING -> "सोच रही हूँ..."
-                    agentState == AgentState.SPEAKING -> latestReply?.text.orEmpty().ifBlank { "बोल रही हूँ..." }
+                    agentState == AgentState.LISTENING -> s.listening
+                    agentState == AgentState.THINKING -> s.thinking
+                    agentState == AgentState.SPEAKING -> {
+                        if (activeSpeechFull.isBlank()) s.speaking
+                        else if (liveCaptionsEnabled && revealedWords < Int.MAX_VALUE) {
+                            activeSpeechFull.trim().split(Regex("\\s+")).take(revealedWords).joinToString(" ")
+                        } else activeSpeechFull
+                    }
                     else -> latestReply?.text.orEmpty()
                 }
                 Surface(
@@ -310,7 +355,7 @@ fun AuraMoonlightHome(
                         }
                 ) {
                     Text(
-                        text = displayText.take(180),
+                        text = displayText.take(200),
                         fontSize = 13.sp,
                         color = Color.White,
                         maxLines = 3,
@@ -331,15 +376,15 @@ fun AuraMoonlightHome(
             ) {
                 FrostedQuickPill(
                     icon = Icons.Default.MusicNote,
-                    label = "Music",
+                    label = s.pillMusic,
                     glassBg = Color(0xFF213163).copy(alpha = 0.72f),
                     borderColor = glassBorder,
-                    onClick = { onRunTool("play_youtube_search", mapOf("query" to "lofi chill hindi music")) },
+                    onClick = { onRunTool("play_youtube_search", mapOf("query" to "lofi chill music")) },
                     modifier = Modifier.weight(1f)
                 )
                 FrostedQuickPill(
                     icon = Icons.Default.MenuBook,
-                    label = "Study",
+                    label = s.pillStudy,
                     glassBg = Color(0xFF213163).copy(alpha = 0.72f),
                     borderColor = glassBorder,
                     onClick = onOpenWhiteboard,
@@ -347,7 +392,7 @@ fun AuraMoonlightHome(
                 )
                 FrostedQuickPill(
                     icon = Icons.Default.AutoAwesome,
-                    label = "Persona",
+                    label = s.pillPersona,
                     glassBg = Color(0xFF213163).copy(alpha = 0.72f),
                     borderColor = gold.copy(alpha = 0.45f),
                     iconTint = gold,
@@ -367,9 +412,9 @@ fun AuraMoonlightHome(
             ) {
                 FrostedBentoCard(
                     icon = Icons.Default.BatteryStd,
-                    title = "System",
+                    title = s.cardSystem,
                     value = "$batteryPct%",
-                    subtitle = "Battery",
+                    subtitle = s.cardBattery,
                     footNote = "RAM $ramPct%",
                     glassBg = glassSurface,
                     borderColor = glassBorder,
@@ -378,7 +423,7 @@ fun AuraMoonlightHome(
                 )
                 FrostedBentoCard(
                     icon = Icons.Default.CalendarToday,
-                    title = "Today",
+                    title = s.cardToday,
                     value = dayNum,
                     subtitle = dayMonth,
                     footNote = "",
@@ -389,17 +434,17 @@ fun AuraMoonlightHome(
                 )
                 FrostedBentoCard(
                     icon = Icons.Default.Favorite,
-                    title = "Mood",
+                    title = s.cardMood,
                     value = when (personality) {
                         AuraPersonality.FRIENDLY -> "Warm"
                         AuraPersonality.VENOM -> "Bold"
                         else -> "Pro"
                     },
                     subtitle = when (agentState) {
-                        AgentState.LISTENING -> "Listening"
-                        AgentState.THINKING -> "Thinking"
-                        AgentState.SPEAKING -> "Speaking"
-                        else -> "Ready"
+                        AgentState.LISTENING -> s.listening
+                        AgentState.THINKING -> s.thinking
+                        AgentState.SPEAKING -> s.speaking
+                        else -> s.ready
                     },
                     footNote = "",
                     glassBg = glassSurface,
@@ -411,7 +456,12 @@ fun AuraMoonlightHome(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Frosted Glass Chat Input Capsule
+            // Frosted Glass Chat Input Capsule (writes live while listening & optionally speaks while typing)
+            val displayInput = if (writeWhileSpeakingEnabled && agentState == AgentState.LISTENING && partialTranscript.isNotBlank()) {
+                partialTranscript
+            } else {
+                commandInput
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -433,16 +483,26 @@ fun AuraMoonlightHome(
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Box(modifier = Modifier.weight(1f)) {
-                    if (commandInput.isEmpty()) {
+                    if (displayInput.isEmpty()) {
                         Text(
-                            text = "Ask ${assistantName.removeSuffix(" AI").ifBlank { "AURA" }} anything...",
+                            text = String.format(s.askPlaceholder, shortName),
                             color = Color.White.copy(alpha = 0.58f),
-                            fontSize = 14.sp
+                            fontSize = 14.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     BasicTextField(
-                        value = commandInput,
-                        onValueChange = onCommandInputChange,
+                        value = displayInput,
+                        onValueChange = { updated ->
+                            if (speakWhileTyping && updated.length > commandInput.length &&
+                                (updated.endsWith(" ") || updated.endsWith(".") || updated.endsWith("?") || updated.endsWith("!") || updated.endsWith("।"))
+                            ) {
+                                val lastWord = updated.trim().substringAfterLast(" ")
+                                if (lastWord.isNotBlank()) onSpeakTypingEcho(lastWord)
+                            }
+                            onCommandInputChange(updated)
+                        },
                         singleLine = true,
                         textStyle = TextStyle(color = Color.White, fontSize = 14.sp),
                         cursorBrush = SolidColor(gold),
@@ -605,6 +665,7 @@ fun AuraFloatingBottomBar(
         contentAlignment = Alignment.BottomCenter
     ) {
         // Frosted Pill Bar
+        val s = LocalAuraStrings.current
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -618,14 +679,14 @@ fun AuraFloatingBottomBar(
         ) {
             FloatingNavItem(
                 icon = Icons.Default.Home,
-                label = "Home",
+                label = s.navHome,
                 selected = selectedTab == 0,
                 onClick = { onSelectTab(0) },
                 modifier = Modifier.weight(1f)
             )
             FloatingNavItem(
                 icon = Icons.Default.Code,
-                label = "Studio",
+                label = s.navStudio,
                 selected = selectedTab == 2,
                 onClick = { onSelectTab(2) },
                 modifier = Modifier.weight(1f)
@@ -633,14 +694,14 @@ fun AuraFloatingBottomBar(
             Spacer(modifier = Modifier.width(68.dp)) // room for center golden mic orb
             FloatingNavItem(
                 icon = Icons.Default.History,
-                label = "Activity",
+                label = s.navActivity,
                 selected = selectedTab == 1,
                 onClick = { onSelectTab(1) },
                 modifier = Modifier.weight(1f)
             )
             FloatingNavItem(
                 icon = Icons.AutoMirrored.Filled.Chat,
-                label = "Chat",
+                label = s.navChat,
                 selected = selectedTab == 5,
                 onClick = { onSelectTab(5) },
                 modifier = Modifier.weight(1f)
@@ -747,6 +808,7 @@ fun AuraChatHistoryTab(
     onLaunchCameraVision: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val s = LocalAuraStrings.current
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -802,10 +864,10 @@ fun AuraChatHistoryTab(
                 tint = Color.White.copy(alpha = 0.8f),
                 modifier = Modifier.size(20.dp).clickable(onClick = onLaunchCameraVision)
             )
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(8.dp))
             Box(modifier = Modifier.weight(1f)) {
                 if (commandInput.isEmpty()) {
-                    Text("AURA से कुछ भी पूछें...", color = Color.White.copy(alpha = 0.55f), fontSize = 13.sp)
+                    Text(String.format(s.askPlaceholder, "AURA"), color = Color.White.copy(alpha = 0.55f), fontSize = 13.sp)
                 }
                 BasicTextField(
                     value = commandInput,

@@ -53,7 +53,7 @@ data class AuraPreferences(
     val companionTone: CompanionTone = CompanionTone.PROFESSIONAL,
     val autoMemoryEnabled: Boolean = true,
     val reelsAutoScrollEnabled: Boolean = false,
-    val spokenLanguageTag: String = "hi-IN",
+    val spokenLanguageTag: String = "en-US",
     val backgroundUpdateCheck: Boolean = true,
     val batterySaverEnabled: Boolean = false,
     // Calls & Driving mode
@@ -139,7 +139,7 @@ object AuraPreferencesStore {
             companionTone = CompanionTone.fromId(p.getString(KEY_TONE, CompanionTone.PROFESSIONAL.id).orEmpty()),
             autoMemoryEnabled = p.getBoolean(KEY_AUTO_MEMORY, true),
             reelsAutoScrollEnabled = p.getBoolean(KEY_REELS_SCROLL, false),
-            spokenLanguageTag = p.getString(KEY_LANG_TAG, "hi-IN").orEmpty().ifBlank { "hi-IN" },
+            spokenLanguageTag = p.getString(KEY_LANG_TAG, "en-US").orEmpty().ifBlank { "en-US" },
             backgroundUpdateCheck = p.getBoolean(KEY_BG_UPDATES, true),
             batterySaverEnabled = p.getBoolean(KEY_BATTERY_SAVER, false),
             speakerOnAnswer = p.getBoolean(KEY_SPK_ANSWER, false),

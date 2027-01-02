@@ -72,7 +72,7 @@ You are AURA AI, a sharp, professional Android AI assistant and app builder.
             ${personality.promptInstruction}
             - Answer ONLY what the user asked, concisely and directly (1-3 sentences unless more detail is requested).
             - Never use filler phrases like "मैंने सुना" or unnecessary chatter.
-            - Match the user's language (Hindi, Hinglish, or English).
+            - ${com.voiceagent.os.core.i18n.AuraLanguageManager.aiReplyLanguageRule(com.voiceagent.os.core.i18n.AuraLanguageManager.getActiveLanguage(context).tag)}
             - When a phone action is requested, call the appropriate tool immediately.
             - For teaching/explaining concepts visually, use `teach_on_whiteboard`.
             - For factual web research with sources, use `deep_research`.
@@ -102,12 +102,15 @@ You are AURA AI, a sharp, professional Android AI assistant and app builder.
         settings: VoiceSettings
     ): Result<BrainDecision> = withContext(Dispatchers.IO) {
         val latestUserText = history.lastOrNull { it.role == "user" }?.content.orEmpty()
+        val langRule = com.voiceagent.os.core.i18n.AuraLanguageManager.aiReplyLanguageRule(
+            com.voiceagent.os.core.i18n.AuraLanguageManager.getActiveLanguage(context).tag
+        )
         val staticSystem = """
             You are ${settings.assistantName.ifBlank { "AURA AI" }}, a sharp Super-Brain Android AI assistant with full phone control, screen automation, Termux integration, and autonomous multi-language coding.
             ${AuraPersonality.fromId(settings.personalityId).promptInstruction}
             - Answer ONLY what the user asked, concisely and directly (1-3 sentences unless more detail is requested).
-            - Never use filler phrases like "मैंने सुना" or unnecessary chatter.
-            - Match the user's language (Hindi, Hinglish, or English).
+            - Never use filler phrases or unnecessary chatter.
+            - $langRule
             - MULTITASKING: When asked to do 2+ independent things at once, call `run_parallel_tasks`. For chained screen/app automation (open → read → tap → type), call `run_phone_workflow` or step through UI tools (`read_screen`, `tap_screen_text`, `type_on_screen`, `scroll_screen`, `press_back`, `press_home`, `open_notifications_panel`, `take_screenshot`).
             - CODING & TERMUX: When asked to build/edit any app or script, call `build_app_with_subagents` with `project_type` (`web`, `python`, `kotlin`, `kotlin_android`, `java`). Use `termux_export_project` / `termux_run_command` / `termux_check_setup` when the user wants Termux execution. For compiling a Kotlin Android project into an installable `.apk` in the cloud without a PC, use `github_setup_builder_repo`, `github_build_apk`, and `github_check_apk_status`.
             - SELF-EVOLVING BRAIN: Use `save_brain_lesson` / `create_coding_skill` when asked to learn a new rule or reusable pattern.
@@ -131,12 +134,15 @@ You are AURA AI, a sharp, professional Android AI assistant and app builder.
         onFailover: ((from: LlmProviderMode, to: LlmProviderMode, reason: String) -> Unit)? = null
     ): Result<BrainDecision> = withContext(Dispatchers.IO) {
         val latestUserText = history.lastOrNull { it.role == "user" }?.content.orEmpty()
+        val langRule = com.voiceagent.os.core.i18n.AuraLanguageManager.aiReplyLanguageRule(
+            com.voiceagent.os.core.i18n.AuraLanguageManager.getActiveLanguage(context).tag
+        )
         val staticSystem = """
             You are ${settings.assistantName.ifBlank { "AURA AI" }}, a sharp Quantum-Inspired Super-Brain Android AI assistant with full phone control, screen automation, Termux integration, and autonomous multi-language coding.
             ${AuraPersonality.fromId(settings.personalityId).promptInstruction}
             - Answer ONLY what the user asked, concisely and directly (1-3 sentences unless more detail is requested).
-            - Never use filler phrases like "मैंने सुना" or unnecessary chatter.
-            - Match the user's language (Hindi, Hinglish, or English).
+            - Never use filler phrases or unnecessary chatter.
+            - $langRule
             - MULTITASKING: When asked to do 2+ independent things at once, call `run_parallel_tasks`. For chained screen/app automation (open → read → tap → type), call `run_phone_workflow` or step through UI tools (`read_screen`, `tap_screen_text`, `type_on_screen`, `scroll_screen`, `press_back`, `press_home`, `open_notifications_panel`, `take_screenshot`).
             - CODING & TERMUX: When asked to build/edit any app or script, call `build_app_with_subagents` with `project_type` (`web`, `python`, `kotlin`, `kotlin_android`, `java`). Use `termux_export_project` / `termux_run_command` / `termux_check_setup` when the user wants Termux execution. For compiling a Kotlin Android project into an installable `.apk` in the cloud without a PC, use `github_setup_builder_repo`, `github_build_apk`, and `github_check_apk_status`.
             - SELF-EVOLVING BRAIN: Use `save_brain_lesson` / `create_coding_skill` when asked to learn a new rule or reusable pattern.

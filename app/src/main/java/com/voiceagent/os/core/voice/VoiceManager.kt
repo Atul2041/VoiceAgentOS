@@ -27,18 +27,50 @@ import java.util.Locale
 import java.util.UUID
 
 enum class VoiceLanguage(val tag: String, val label: String) {
-    HINDI("hi-IN", "हिंदी / Hinglish"),
-    GUJARATI("gu-IN", "ગુજરાતી (Gujarati)"),
-    ENGLISH("en-IN", "English (India)"),
     ENGLISH_US("en-US", "English (US)"),
+    ENGLISH("en-IN", "English (India)"),
+    SPANISH("es-ES", "Español (Spanish)"),
+    FRENCH("fr-FR", "Français (French)"),
+    GERMAN("de-DE", "Deutsch (German)"),
+    ARABIC("ar-SA", "العربية (Arabic)"),
+    CHINESE("zh-CN", "中文 (Chinese)"),
+    JAPANESE("ja-JP", "日本語 (Japanese)"),
+    KOREAN("ko-KR", "한국어 (Korean)"),
+    RUSSIAN("ru-RU", "Русский (Russian)"),
+    PORTUGUESE("pt-BR", "Português (Portuguese)"),
+    ITALIAN("it-IT", "Italiano (Italian)"),
+    TURKISH("tr-TR", "Türkçe (Turkish)"),
+    INDONESIAN("id-ID", "Bahasa Indonesia"),
+    HINDI("hi-IN", "हिन्दी / Hinglish (Hindi)"),
+    GUJARATI("gu-IN", "ગુજરાતી (Gujarati)"),
     MARATHI("mr-IN", "मराठी (Marathi)"),
     BENGALI("bn-IN", "বাংলা (Bengali)"),
     TAMIL("ta-IN", "தமிழ் (Tamil)"),
     TELUGU("te-IN", "తెలుగు (Telugu)"),
-    ARABIC("ar-SA", "العربية (Arabic)");
+    KANNADA("kn-IN", "ಕನ್ನಡ (Kannada)"),
+    MALAYALAM("ml-IN", "മലയാളം (Malayalam)"),
+    PUNJABI("pa-IN", "ਪੰਜਾਬੀ (Punjabi)"),
+    ODIA("or-IN", "ଓଡ଼ିଆ (Odia)"),
+    ASSAMESE("as-IN", "অসমীয়া (Assamese)"),
+    URDU("ur-IN", "اردو (Urdu)"),
+    SANSKRIT("sa-IN", "संस्कृतम् (Sanskrit)"),
+    NEPALI("ne-NP", "नेपाली (Nepali)"),
+    KONKANI("kok-IN", "कोंकणी (Konkani)"),
+    MAITHILI("mai-IN", "मैथिली (Maithili)"),
+    SINDHI("sd-IN", "سنڌي (Sindhi)"),
+    KASHMIRI("ks-IN", "کٲشُر (Kashmiri)"),
+    DOGRI("doi-IN", "डोगरी (Dogri)"),
+    MANIPURI("mni-IN", "মৈতৈলোন্ (Manipuri)"),
+    BODO("brx-IN", "बड़ो (Bodo)"),
+    SANTALI("sat-IN", "ᱥᱟᱱᱛᱟᱲᱤ (Santali)");
 
     companion object {
-        fun fromTag(tag: String): VoiceLanguage = entries.firstOrNull { it.tag.equals(tag, ignoreCase = true) } ?: HINDI
+        fun fromTag(tag: String): VoiceLanguage {
+            val resolved = com.voiceagent.os.core.i18n.AuraAppLanguage.fromTag(tag).tag
+            return entries.firstOrNull { it.tag.equals(resolved, ignoreCase = true) }
+                ?: entries.firstOrNull { it.tag.equals(tag, ignoreCase = true) }
+                ?: ENGLISH_US
+        }
     }
 }
 
@@ -55,6 +87,7 @@ class VoiceManager(
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var mediaPlayer: MediaPlayer? = null
+    private var audioVisualizer: android.media.audiofx.Visualizer? = null
 
     private val proRecorder = ProAudioRecorder(context.applicationContext)
     private var amplitudeJob: Job? = null
@@ -66,6 +99,12 @@ class VoiceManager(
 
     private val _partialTranscript = MutableStateFlow("")
     val partialTranscript: StateFlow<String> = _partialTranscript.asStateFlow()
+
+    private val _speakingText = MutableStateFlow("")
+    val speakingText: StateFlow<String> = _speakingText.asStateFlow()
+
+    private val _speechRate = MutableStateFlow(1.0f)
+    val speechRate: StateFlow<Float> = _speechRate.asStateFlow()
 
     private val _rmsLevel = MutableStateFlow(0f)
     val rmsLevel: StateFlow<Float> = _rmsLevel.asStateFlow()
@@ -79,7 +118,7 @@ class VoiceManager(
     private val _isWakeWordEnabled = MutableStateFlow(false)
     val isWakeWordEnabled: StateFlow<Boolean> = _isWakeWordEnabled.asStateFlow()
 
-    private val _language = MutableStateFlow(VoiceLanguage.HINDI)
+    private val _language = MutableStateFlow(VoiceLanguage.ENGLISH_US)
     val language: StateFlow<VoiceLanguage> = _language.asStateFlow()
 
     private val _settings = MutableStateFlow(VoiceSettingsStore.load(context.applicationContext))
@@ -104,6 +143,8 @@ class VoiceManager(
 
             override fun onDone(utteranceId: String?) {
                 if (_agentState.value == AgentState.SPEAKING) {
+                    _rmsLevel.value = 0f
+                    _speakingText.value = ""
                     _agentState.value = AgentState.IDLE
                     if (_isHandsFree.value && !_isMuted.value) {
                         mainHandler.postDelayed({ startListening() }, 350L)
@@ -114,6 +155,8 @@ class VoiceManager(
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) {
                 if (_agentState.value == AgentState.SPEAKING) {
+                    _rmsLevel.value = 0f
+                    _speakingText.value = ""
                     _agentState.value = AgentState.IDLE
                 }
             }
@@ -175,7 +218,10 @@ class VoiceManager(
         val s = _settings.value
         return when {
             s.sttMode == SttEngineMode.NATIVE -> "Native STT"
-            s.groqApiKey.isNotBlank() -> "Groq Whisper v3"
+            s.sttMode == SttEngineMode.SELF_HOSTED_WHISPER && s.openSttUrl.isNotBlank() -> "Open Whisper"
+            s.sttMode == SttEngineMode.GROQ_WHISPER && s.groqApiKey.isNotBlank() -> "Groq Whisper v3"
+            s.sttMode == SttEngineMode.AUTO && s.openSttUrl.isNotBlank() -> "Open Whisper"
+            s.sttMode == SttEngineMode.AUTO && s.groqApiKey.isNotBlank() -> "Groq Whisper v3"
             else -> "Native STT"
         }
     }
@@ -183,31 +229,62 @@ class VoiceManager(
     fun activeTtsLabel(): String {
         val s = _settings.value
         return when {
-            s.ttsMode == TtsEngineMode.NATIVE -> "Native TTS"
+            s.ttsMode == TtsEngineMode.NATIVE -> "Neural TTS"
+            s.ttsMode == TtsEngineMode.OPEN_SOURCE_TTS && s.openTtsUrl.isNotBlank() -> "Open TTS (Kokoro)"
             s.ttsMode == TtsEngineMode.PC_EDGE_TTS && s.pcLinkUrl.isNotBlank() -> "Edge-TTS (PC)"
             s.ttsMode == TtsEngineMode.OMNIVOICE && s.omniVoiceUrl.isNotBlank() -> "OmniVoice"
             s.ttsMode == TtsEngineMode.CARTESIA && s.cartesiaApiKey.isNotBlank() -> "Cartesia Sonic"
             s.ttsMode == TtsEngineMode.ELEVENLABS && s.elevenLabsApiKey.isNotBlank() -> "ElevenLabs HD"
             s.ttsMode == TtsEngineMode.OPENAI_HD && s.openAiApiKey.isNotBlank() -> "OpenAI HD"
+            s.ttsMode == TtsEngineMode.AUTO && s.openTtsUrl.isNotBlank() -> "Open TTS (Kokoro)"
             s.ttsMode == TtsEngineMode.AUTO && s.pcLinkUrl.isNotBlank() -> "Edge-TTS (PC)"
             s.ttsMode == TtsEngineMode.AUTO && s.cartesiaApiKey.isNotBlank() -> "Cartesia Sonic"
             s.ttsMode == TtsEngineMode.AUTO && s.elevenLabsApiKey.isNotBlank() -> "ElevenLabs HD"
             s.ttsMode == TtsEngineMode.AUTO && s.openAiApiKey.isNotBlank() -> "OpenAI HD"
             s.ttsMode == TtsEngineMode.AUTO && s.omniVoiceUrl.isNotBlank() -> "OmniVoice"
-            else -> "Native TTS"
+            else -> "Neural TTS"
         }
     }
 
-    private fun shouldUseGroqStt(): Boolean {
+    private fun shouldUseProStt(): Boolean {
         val s = _settings.value
-        return s.sttMode != SttEngineMode.NATIVE && s.groqApiKey.isNotBlank()
+        if (s.sttMode == SttEngineMode.NATIVE) return false
+        return s.openSttUrl.isNotBlank() || s.groqApiKey.isNotBlank()
     }
 
+    private fun shouldUseGroqStt(): Boolean = shouldUseProStt()
+
+    /**
+     * Picks the highest-quality neural/network voice installed on the phone for the selected
+     * language (preferring warm female/natural voices over robotic compact voices).
+     */
     private fun applyTtsLanguage(lang: VoiceLanguage) {
         val locale = Locale.forLanguageTag(lang.tag)
         val result = tts?.setLanguage(locale)
         if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
-            tts?.setLanguage(Locale("hi", "IN"))
+            tts?.setLanguage(Locale.forLanguageTag("en-US"))
+        }
+        runCatching {
+            val engine = tts ?: return@runCatching
+            val voices = engine.voices ?: return@runCatching
+            val targetBase = locale.language.lowercase(Locale.ROOT)
+            val best = voices
+                .filter { v ->
+                    v.locale.language.equals(targetBase, ignoreCase = true)
+                }
+                .maxByOrNull { v ->
+                    var score = v.quality
+                    if (v.locale.country.equals(locale.country, ignoreCase = true)) score += 120
+                    if (v.isNetworkConnectionRequired) score += 90 // usually Google Neural / WaveNet
+                    val nm = v.name.lowercase(Locale.ROOT)
+                    if (nm.contains("network") || nm.contains("neural") || nm.contains("wavenet")) score += 80
+                    if (nm.contains("female") || nm.contains("hie") || nm.contains("guf") || nm.contains("sfg") || nm.contains("end")) score += 35
+                    if (nm.contains("local")) score += 15
+                    score
+                }
+            if (best != null) {
+                engine.voice = best
+            }
         }
     }
 
@@ -227,7 +304,7 @@ class VoiceManager(
 
     fun startListening() {
         stopSpeaking()
-        if (shouldUseGroqStt()) {
+        if (shouldUseProStt()) {
             startProRecording()
         } else {
             startNativeListening()
@@ -253,7 +330,7 @@ class VoiceManager(
             proRecorder.startRecording()
             isProRecording = true
             _agentState.value = AgentState.LISTENING
-            _partialTranscript.value = "Pro Mic सुन रहा है — बोलकर फिर माइक दबाएँ"
+            _partialTranscript.value = "Listening with Whisper Pro Mic..."
             amplitudeJob?.cancel()
             amplitudeJob = scope.launch {
                 val startedAt = System.currentTimeMillis()
@@ -269,7 +346,7 @@ class VoiceManager(
         } catch (e: Exception) {
             isProRecording = false
             _agentState.value = AgentState.IDLE
-            onVoiceError("Pro Mic शुरू नहीं हो सका: ${e.localizedMessage}")
+            onVoiceError("Pro Mic error: ${e.localizedMessage}")
         }
     }
 
@@ -282,23 +359,29 @@ class VoiceManager(
         val audioFile = proRecorder.stopAndGetFile()
         if (audioFile == null) {
             _agentState.value = AgentState.IDLE
-            onVoiceError("कोई आवाज़ रिकॉर्ड नहीं हुई।")
+            onVoiceError("No audio captured.")
             return
         }
 
-        val apiKey = _settings.value.groqApiKey
+        val s = _settings.value
+        val useSelfHosted = (s.sttMode == SttEngineMode.SELF_HOSTED_WHISPER || s.sttMode == SttEngineMode.AUTO) &&
+            s.openSttUrl.isNotBlank()
         val langTag = _language.value.tag
         _agentState.value = AgentState.THINKING
 
         scope.launch {
-            val result = ProVoiceClients.transcribeWithGroqWhisper(audioFile, apiKey, langTag)
+            val result = if (useSelfHosted) {
+                ProVoiceClients.transcribeWithSelfHostedWhisper(audioFile, s.openSttUrl, langTag)
+            } else {
+                ProVoiceClients.transcribeWithGroqWhisper(audioFile, s.groqApiKey, langTag)
+            }
             runCatching { audioFile.delete() }
             result.onSuccess { transcript ->
                 if (transcript.isNotBlank()) {
                     onTranscriptReady(transcript)
                 } else {
                     _agentState.value = AgentState.IDLE
-                    onVoiceError("आवाज़ साफ़ समझ नहीं आई, कृपया फिर से बोलें।")
+                    onVoiceError("Could not hear clearly. Please try again.")
                 }
             }.onFailure { err ->
                 _agentState.value = AgentState.IDLE
@@ -338,9 +421,73 @@ class VoiceManager(
         }
     }
 
+    private fun releaseVisualizer() {
+        runCatching {
+            audioVisualizer?.enabled = false
+            audioVisualizer?.release()
+        }
+        audioVisualizer = null
+    }
+
+    private fun attachVisualizer(audioSessionId: Int) {
+        releaseVisualizer()
+        runCatching {
+            val viz = android.media.audiofx.Visualizer(audioSessionId)
+            val range = android.media.audiofx.Visualizer.getCaptureSizeRange()
+            viz.captureSize = range[0].coerceAtLeast(128)
+            viz.setDataCaptureListener(
+                object : android.media.audiofx.Visualizer.OnDataCaptureListener {
+                    override fun onWaveFormDataCapture(v: android.media.audiofx.Visualizer?, waveform: ByteArray?, samplingRate: Int) {
+                        if (waveform == null || waveform.isEmpty() || _agentState.value != AgentState.SPEAKING) return
+                        var sum = 0.0
+                        for (b in waveform) {
+                            val centered = (b.toInt() and 0xFF) - 128
+                            sum += (centered * centered)
+                        }
+                        val rms = kotlin.math.sqrt(sum / waveform.size) / 64.0
+                        _rmsLevel.value = rms.toFloat().coerceIn(0f, 1f)
+                    }
+
+                    override fun onFftDataCapture(v: android.media.audiofx.Visualizer?, fft: ByteArray?, samplingRate: Int) {}
+                },
+                android.media.audiofx.Visualizer.getMaxCaptureRate() / 2,
+                true,
+                false
+            )
+            viz.enabled = true
+            audioVisualizer = viz
+        }
+    }
+
     fun speak(text: String) {
         if (_isMuted.value || text.isBlank()) return
         val s = _settings.value
+        val p = com.voiceagent.os.core.agent.AuraPersonality.fromId(s.personalityId)
+        _speakingText.value = text
+        _speechRate.value = p.ttsRate
+
+        val useOpenTts = (s.ttsMode == TtsEngineMode.OPEN_SOURCE_TTS || s.ttsMode == TtsEngineMode.AUTO) &&
+            s.openTtsUrl.isNotBlank()
+        if (useOpenTts) {
+            ttsJob?.cancel()
+            ttsJob = scope.launch {
+                _agentState.value = AgentState.SPEAKING
+                val res = ProVoiceClients.synthesizeWithOpenSourceTts(
+                    context = context.applicationContext,
+                    text = text,
+                    serverUrl = s.openTtsUrl,
+                    voiceName = s.openTtsVoice,
+                    languageCode = _language.value.tag
+                )
+                res.onSuccess { file ->
+                    playAudioFile(file)
+                }.onFailure { err ->
+                    onVoiceError("Open TTS Fallback → Neural TTS (${err.localizedMessage})")
+                    speakNative(text)
+                }
+            }
+            return
+        }
 
         val usePcEdge = (s.ttsMode == TtsEngineMode.PC_EDGE_TTS || s.ttsMode == TtsEngineMode.AUTO) &&
             com.voiceagent.os.core.pc.PcLinkClient.isConfigured(s)
@@ -465,13 +612,17 @@ class VoiceManager(
     private fun playAudioFile(file: File) {
         mainHandler.post {
             runCatching {
+                releaseVisualizer()
                 mediaPlayer?.release()
                 mediaPlayer = MediaPlayer().apply {
                     setDataSource(file.absolutePath)
                     setOnCompletionListener {
+                        releaseVisualizer()
                         it.release()
                         mediaPlayer = null
                         runCatching { file.delete() }
+                        _rmsLevel.value = 0f
+                        _speakingText.value = ""
                         if (_agentState.value == AgentState.SPEAKING) {
                             _agentState.value = AgentState.IDLE
                             if (_isHandsFree.value && !_isMuted.value) {
@@ -480,17 +631,24 @@ class VoiceManager(
                         }
                     }
                     setOnErrorListener { mp, _, _ ->
+                        releaseVisualizer()
                         mp.release()
                         mediaPlayer = null
                         runCatching { file.delete() }
+                        _rmsLevel.value = 0f
+                        _speakingText.value = ""
                         _agentState.value = AgentState.IDLE
                         true
                     }
                     prepare()
+                    attachVisualizer(audioSessionId)
                     start()
                     _agentState.value = AgentState.SPEAKING
                 }
             }.onFailure {
+                releaseVisualizer()
+                _rmsLevel.value = 0f
+                _speakingText.value = ""
                 _agentState.value = AgentState.IDLE
             }
         }
@@ -498,10 +656,13 @@ class VoiceManager(
 
     private fun speakNative(text: String) {
         if (!ttsReady) {
+            _speakingText.value = ""
             _agentState.value = AgentState.IDLE
             return
         }
         val p = com.voiceagent.os.core.agent.AuraPersonality.fromId(_settings.value.personalityId)
+        _speakingText.value = text
+        _speechRate.value = p.ttsRate
         mainHandler.post {
             tts?.setPitch(p.ttsPitch)
             tts?.setSpeechRate(p.ttsRate)
@@ -510,16 +671,26 @@ class VoiceManager(
         }
     }
 
+    fun speakTypingEcho(word: String) {
+        if (_isMuted.value || !ttsReady || word.isBlank() || _agentState.value == AgentState.SPEAKING) return
+        mainHandler.post {
+            tts?.speak(word.take(40), TextToSpeech.QUEUE_FLUSH, null, "echo_${UUID.randomUUID()}")
+        }
+    }
+
     fun stopSpeaking() {
         ttsJob?.cancel()
         ttsJob = null
         mainHandler.post {
+            releaseVisualizer()
             tts?.stop()
             runCatching {
                 mediaPlayer?.stop()
                 mediaPlayer?.release()
             }
             mediaPlayer = null
+            _rmsLevel.value = 0f
+            _speakingText.value = ""
             if (_agentState.value == AgentState.SPEAKING) {
                 _agentState.value = AgentState.IDLE
             }
@@ -595,6 +766,7 @@ class VoiceManager(
         amplitudeJob?.cancel()
         scope.cancel()
         mainHandler.post {
+            releaseVisualizer()
             speechRecognizer?.destroy()
             speechRecognizer = null
             tts?.stop()

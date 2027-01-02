@@ -69,6 +69,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.voiceagent.os.BuildConfig
 import com.voiceagent.os.R
+import com.voiceagent.os.core.i18n.AuraStrings
+import com.voiceagent.os.core.i18n.LocalAuraStrings
 
 enum class AuraDrawerDestination(
     val section: String,
@@ -80,7 +82,7 @@ enum class AuraDrawerDestination(
     HOME("HOME", "Home", Icons.Default.Home, "moonlight companion main"),
     STUDY_MODE("HOME", "Study Mode", Icons.AutoMirrored.Filled.MenuBook, "study focus dnd quiet sms whatsapp block apps pomodoro timer whiteboard tutor"),
     AURA_HOME("HOME", "AURA Home", Icons.Default.AutoAwesome, "activity q-brain routines macros dashboard"),
-    PERSONA("HOME", "Persona", Icons.Default.Face, "avatar look theme saree jarvis venom violet green"),
+    PERSONA("HOME", "Persona", Icons.Default.Face, "avatar look theme saree urmila jarvis venom violet green 3d vrm"),
 
     // PRODUCTIVITY
     MARKETS("PRODUCTIVITY", "Markets", Icons.AutoMirrored.Filled.ShowChart, "stocks crypto nifty sensex gold forex"),
@@ -94,7 +96,7 @@ enum class AuraDrawerDestination(
     ACCESSIBILITY("PRODUCTIVITY", "Accessibility", Icons.Default.Accessibility, "permissions screen control automation"),
 
     // SYSTEM
-    SETTINGS("SYSTEM", "Settings", Icons.Default.Settings, "api keys claude deepseek gemini voice tts stt"),
+    SETTINGS("SYSTEM", "Settings", Icons.Default.Settings, "api keys claude deepseek gemini voice tts stt language"),
     RULES("SYSTEM", "AURA Rules", Icons.Default.VerifiedUser, "shortcuts custom commands self brain lessons safety"),
     PC_PHONE("SYSTEM", "PC ⇄ Phone", Icons.Default.SwapHoriz, "hub windows bridge smart home auto reply"),
 
@@ -102,13 +104,44 @@ enum class AuraDrawerDestination(
     PRIVACY("OTHER", "Privacy Policy", Icons.Default.Lock, "security data local keys"),
     ABOUT("OTHER", "About", Icons.Default.Info, "version tools credits info"),
     UPGRADE("OTHER", "Upgrade", Icons.Default.Star, "update check new version"),
-    NOTIFICATIONS("OTHER", "Notifications", Icons.Default.Notifications, "alerts reader whatsapp call announcer")
+    NOTIFICATIONS("OTHER", "Notifications", Icons.Default.Notifications, "alerts reader whatsapp call announcer");
+
+    fun localizedLabel(s: AuraStrings): String = when (this) {
+        HOME -> s.dHome
+        STUDY_MODE -> s.dStudyMode
+        AURA_HOME -> s.dAuraHome
+        PERSONA -> s.dPersona
+        MARKETS -> s.dMarkets
+        MARKETING -> s.dMarketing
+        DOCUMENTS -> s.dDocuments
+        MY_PICTURES -> s.dMyPictures
+        CODING -> s.dCoding
+        TERMINAL -> s.dTerminal
+        GAMES -> s.dGames
+        BROWSER -> s.dBrowser
+        ACCESSIBILITY -> s.dAccessibility
+        SETTINGS -> s.dSettings
+        RULES -> s.dRules
+        PC_PHONE -> s.dPcPhone
+        PRIVACY -> s.dPrivacy
+        ABOUT -> s.dAbout
+        UPGRADE -> s.dUpgrade
+        NOTIFICATIONS -> s.dNotifications
+    }
+}
+
+private fun localizedSection(sec: String, s: AuraStrings): String = when (sec) {
+    "HOME" -> s.secHome
+    "PRODUCTIVITY" -> s.secProductivity
+    "SYSTEM" -> s.secSystem
+    "OTHER" -> s.secOther
+    else -> sec
 }
 
 /**
  * Midnight-navy glossy pill navigation drawer matching the user's reference menu design,
  * with live settings search, golden active highlight pill, 20 working AURA destinations,
- * and sticky version footer.
+ * localized strings (English default + 35+ languages), and sticky version footer.
  */
 @Composable
 fun AuraDrawerContent(
@@ -116,17 +149,19 @@ fun AuraDrawerContent(
     activeDestination: AuraDrawerDestination,
     onSelect: (AuraDrawerDestination) -> Unit
 ) {
+    val s = LocalAuraStrings.current
     var query by remember { mutableStateOf("") }
     val displayTitle = assistantName.removeSuffix(" AI").ifBlank { "AURA" }
     val gold = Color(0xFFF3C66E)
 
-    val filteredGroups = remember(query) {
+    val filteredGroups = remember(query, s.langTag) {
         val q = query.trim().lowercase()
         val matched = if (q.isBlank()) {
             AuraDrawerDestination.entries.toList()
         } else {
             AuraDrawerDestination.entries.filter {
                 it.label.lowercase().contains(q) ||
+                    it.localizedLabel(s).lowercase().contains(q) ||
                     it.section.lowercase().contains(q) ||
                     it.keywords.lowercase().contains(q)
             }
@@ -203,7 +238,7 @@ fun AuraDrawerContent(
                 Box(modifier = Modifier.weight(1f)) {
                     if (query.isEmpty()) {
                         Text(
-                            text = "Search settings",
+                            text = s.searchSettings,
                             color = Color.White.copy(alpha = 0.55f),
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium
@@ -231,7 +266,7 @@ fun AuraDrawerContent(
                 filteredGroups.forEach { (section, items) ->
                     item(key = "hdr_$section") {
                         Text(
-                            text = section,
+                            text = localizedSection(section, s),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.sp,
@@ -271,13 +306,13 @@ fun AuraDrawerContent(
                         ) {
                             Icon(
                                 imageVector = dest.icon,
-                                contentDescription = dest.label,
+                                contentDescription = dest.localizedLabel(s),
                                 tint = if (active) Color(0xFF161108) else gold,
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(14.dp))
                             Text(
-                                text = dest.label,
+                                text = dest.localizedLabel(s),
                                 fontSize = 14.sp,
                                 fontWeight = if (active) FontWeight.ExtraBold else FontWeight.Bold,
                                 color = if (active) Color(0xFF161108) else Color.White,
