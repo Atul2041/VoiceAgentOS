@@ -256,6 +256,29 @@ fun AgentHomeScreen(
             AuraRulesScreen(onBack = { activePanel = null })
             return
         }
+        com.voiceagent.os.ui.components.AuraDrawerDestination.STUDY_MODE -> {
+            AuraStudyModeScreen(
+                onRequestPermissions = onRequestPermissions,
+                onOpenSpecialPermission = onOpenSpecialPermission,
+                onOpenNotifications = {
+                    activePanel = com.voiceagent.os.ui.components.AuraDrawerDestination.NOTIFICATIONS
+                },
+                onOpenWhiteboard = {
+                    WhiteboardState.present(
+                        title = "Pythagoras Theorem",
+                        formula = "a² + b² = c²",
+                        diagramType = "triangle",
+                        steps = listOf(
+                            "समकोण त्रिभुज (Right Triangle) में एक कोण 90° होता है।",
+                            "सबसे लंबी भुजा कर्ण (c) होती है।",
+                            "a² + b² = c² (जैसे 3² + 4² = 25 → c = 5)।"
+                        )
+                    )
+                },
+                onBack = { activePanel = null }
+            )
+            return
+        }
         com.voiceagent.os.ui.components.AuraDrawerDestination.NOTIFICATIONS -> {
             AuraNotificationsScreen(
                 voiceSettings = voiceSettings,
@@ -316,17 +339,7 @@ fun AgentHomeScreen(
                             activePanel = null; showPersonaGallery = true
                         }
                         com.voiceagent.os.ui.components.AuraDrawerDestination.STUDY_MODE -> {
-                            activePanel = null
-                            WhiteboardState.present(
-                                title = "Pythagoras Theorem",
-                                formula = "a² + b² = c²",
-                                diagramType = "triangle",
-                                steps = listOf(
-                                    "समकोण त्रिभुज (Right Triangle) में एक कोण 90° होता है।",
-                                    "सबसे लंबी भुजा कर्ण (c) होती है।",
-                                    "a² + b² = c² (जैसे 3² + 4² = 25 → c = 5)।"
-                                )
-                            )
+                            activePanel = com.voiceagent.os.ui.components.AuraDrawerDestination.STUDY_MODE
                         }
                         com.voiceagent.os.ui.components.AuraDrawerDestination.CODING -> {
                             activePanel = null; requestedStudioSubTab = 0; onSelectTab(2)
@@ -383,16 +396,7 @@ fun AgentHomeScreen(
                     onOpenMenu = { scope.launch { drawerState.open() } },
                     onOpenPersonaGallery = { showPersonaGallery = true },
                     onOpenWhiteboard = {
-                        WhiteboardState.present(
-                            title = "Pythagoras Theorem",
-                            formula = "a² + b² = c²",
-                            diagramType = "triangle",
-                            steps = listOf(
-                                "समकोण त्रिभुज (Right Triangle) में एक कोण 90° होता है।",
-                                "सबसे लंबी भुजा कर्ण (c) होती है।",
-                                "a² + b² = c² (जैसे 3² + 4² = 25 → c = 5)।"
-                            )
-                        )
+                        activePanel = com.voiceagent.os.ui.components.AuraDrawerDestination.STUDY_MODE
                     },
                     onOpenActivity = { onSelectTab(1) },
                     onOpenChatTab = { onSelectTab(5) },

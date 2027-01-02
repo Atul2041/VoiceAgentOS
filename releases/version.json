@@ -1,6 +1,6 @@
 {
-  "versionCode": 32,
-  "versionName": "3.4.0",
-  "apkUrl": "https://github.com/Atul2041/VoiceAgentOS/raw/main/releases/AURA-AI-v3.4.0.apk",
-  "notes": "Aura AI Wallet 120s Encrypted QR Payment Door: every request generates a fresh one-time ECIES P-256 + AES-256-GCM QR code with zero personal bank/UPI/phone details in the APK, live 120s countdown, GitHub auto-poll every 10s, and hard expiry after 120s."
+  "versionCode": 33,
+  "versionName": "3.5.0",
+  "apkUrl": "https://github.com/Atul2041/VoiceAgentOS/raw/main/releases/AURA-AI-v3.5.0.apk",
+  "notes": "Upgraded Study Mode moved to top of left drawer: study timer & Pomodoro breaks, 7-day progress bars & daily goals, DND quiet mode with 3-call emergency breakthrough, SMS & WhatsApp auto-reply (non-group), VIP emergency contacts, distracting app blocker, and AI Whiteboard Tutor."
 }

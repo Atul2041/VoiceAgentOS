@@ -8,6 +8,8 @@ import android.os.Build
 import android.os.Bundle
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.Toast
+import com.voiceagent.os.core.study.StudyModeManager
 
 class AgentAccessibilityService : AccessibilityService() {
 
@@ -15,6 +17,7 @@ class AgentAccessibilityService : AccessibilityService() {
         @Volatile
         var instance: AgentAccessibilityService? = null
             private set
+        private var lastBlockedToastAt = 0L
     }
 
     override fun onServiceConnected() {
@@ -23,7 +26,16 @@ class AgentAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // Real-time window events observed when active
+        if (event == null || event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        val pkg = event.packageName?.toString().orEmpty()
+        if (StudyModeManager.shouldBlockPackage(this, pkg)) {
+            performGlobalAction(GLOBAL_ACTION_HOME)
+            val now = System.currentTimeMillis()
+            if (now - lastBlockedToastAt > 2_500L) {
+                lastBlockedToastAt = now
+                Toast.makeText(this, "Study Mode चालू है — पहले पढ़ाई पूरी करें!", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     override fun onInterrupt() {}

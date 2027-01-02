@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.Accessibility
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -32,7 +33,6 @@ import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Search
@@ -76,8 +76,9 @@ enum class AuraDrawerDestination(
     val icon: ImageVector,
     val keywords: String = ""
 ) {
-    // HOME
+    // HOME (top of drawer — Study Mode visible immediately without scrolling)
     HOME("HOME", "Home", Icons.Default.Home, "moonlight companion main"),
+    STUDY_MODE("HOME", "Study Mode", Icons.AutoMirrored.Filled.MenuBook, "study focus dnd quiet sms whatsapp block apps pomodoro timer whiteboard tutor"),
     AURA_HOME("HOME", "AURA Home", Icons.Default.AutoAwesome, "activity q-brain routines macros dashboard"),
     PERSONA("HOME", "Persona", Icons.Default.Face, "avatar look theme saree jarvis venom violet green"),
 
@@ -86,7 +87,6 @@ enum class AuraDrawerDestination(
     MARKETING("PRODUCTIVITY", "Marketing", Icons.Default.Storefront, "ghost creator ads reels shorts captions seo"),
     DOCUMENTS("PRODUCTIVITY", "Documents", Icons.Default.Description, "rag knowledge docs files backup notes"),
     MY_PICTURES("PRODUCTIVITY", "My pictures", Icons.Default.PhotoLibrary, "gallery photos images visual ai camera"),
-    STUDY_MODE("PRODUCTIVITY", "Study Mode", Icons.Default.MenuBook, "whiteboard tutor learn formulas diagrams"),
     CODING("PRODUCTIVITY", "Website / Coding", Icons.Default.Code, "aura code studio html python kotlin java cloud apk"),
     TERMINAL("PRODUCTIVITY", "Terminal", Icons.Default.Terminal, "termux shell cli commands"),
     GAMES("PRODUCTIVITY", "Games with AURA", Icons.Default.SportsEsports, "tic tac toe quiz guess fun play"),

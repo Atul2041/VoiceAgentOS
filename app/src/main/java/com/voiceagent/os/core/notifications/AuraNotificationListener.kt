@@ -70,8 +70,21 @@ class AuraNotificationListener : NotificationListenerService() {
 
         var didAutoReply = false
         val settings = VoiceSettingsStore.load(applicationContext)
-        if (settings.autoReplyEnabled &&
-            sbn.packageName in WHATSAPP_PACKAGES &&
+        val isWhatsApp = sbn.packageName in WHATSAPP_PACKAGES
+        val isGroupChat = extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false) ||
+            !extras.getString(Notification.EXTRA_CONVERSATION_TITLE).isNullOrBlank() ||
+            title.contains(": ") && title.contains("(")
+
+        if (isWhatsApp && !isGroupChat &&
+            com.voiceagent.os.core.study.StudyModeManager.isActivelyStudying(applicationContext)
+        ) {
+            val senderKey = "${sbn.packageName}:${title.lowercase()}"
+            if (com.voiceagent.os.core.study.StudyModeManager.canSendStudyWhatsAppReply(applicationContext, senderKey, title)) {
+                val studyReply = com.voiceagent.os.core.study.StudyModeManager.buildAutoReplyMessage(applicationContext)
+                didAutoReply = sendRemoteInputReply(notif, studyReply)
+            }
+        } else if (settings.autoReplyEnabled &&
+            isWhatsApp &&
             settings.autoReplyMessage.isNotBlank()
         ) {
             val senderKey = "${sbn.packageName}:${title.lowercase()}"

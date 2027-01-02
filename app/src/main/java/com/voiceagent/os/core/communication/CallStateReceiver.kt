@@ -6,12 +6,15 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.ContactsContract
 import android.speech.tts.TextToSpeech
+import android.telephony.SmsManager
 import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
 import com.voiceagent.os.core.agent.ActivityCategory
 import com.voiceagent.os.core.agent.ActivityLogStore
+import com.voiceagent.os.core.study.StudyModeManager
 import com.voiceagent.os.core.voice.VoiceSettingsStore
 import java.util.Locale
 
@@ -30,6 +33,7 @@ class CallStateReceiver : BroadcastReceiver() {
         if (state != TelephonyManager.EXTRA_STATE_RINGING) {
             if (state == TelephonyManager.EXTRA_STATE_IDLE) {
                 lastAnnouncedNumber = null
+                StudyModeManager.restoreDndAfterCall(context)
             }
             return
         }
@@ -49,6 +53,50 @@ class CallStateReceiver : BroadcastReceiver() {
             title = "Incoming Call",
             detail = "कॉल आ रही है: $label"
         )
+
+        // Study Mode handling: quiet normal calls (+ optional SMS once/30 min),
+        // but VIP contacts or 3 calls in a row break through and ring out loud.
+        if (StudyModeManager.isActivelyStudying(context)) {
+            val breakthrough = StudyModeManager.shouldBreakThroughCall(context, number) ||
+                StudyModeManager.isVipName(context, callerName)
+            if (breakthrough) {
+                StudyModeManager.temporarilyAllowRing(context)
+                ActivityLogStore.record(
+                    context = context,
+                    category = ActivityCategory.CALL,
+                    title = "Study Mode Breakthrough",
+                    detail = "Emergency/VIP कॉल की अनुमति दी गई: $label"
+                )
+            } else {
+                if (StudyModeManager.canSendStudySms(context, number) &&
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED
+                ) {
+                    val replyMsg = StudyModeManager.buildAutoReplyMessage(context)
+                    runCatching {
+                        val smsManager = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            context.getSystemService(SmsManager::class.java)
+                        } else {
+                            @Suppress("DEPRECATION")
+                            SmsManager.getDefault()
+                        }
+                        val parts = smsManager.divideMessage(replyMsg)
+                        if (parts.size > 1) {
+                            smsManager.sendMultipartTextMessage(number, null, parts, null, null)
+                        } else {
+                            smsManager.sendTextMessage(number, null, replyMsg, null, null)
+                        }
+                        StudyModeManager.markStudySmsSent(number)
+                        ActivityLogStore.record(
+                            context = context,
+                            category = ActivityCategory.CALL,
+                            title = "Study Mode Auto-SMS",
+                            detail = "$label को भेज दिया गया"
+                        )
+                    }
+                }
+                return
+            }
+        }
 
         val settings = VoiceSettingsStore.load(context)
         if (!settings.callAnnouncerEnabled) return
