@@ -1,6 +1,6 @@
 {
-  "versionCode": 34,
-  "versionName": "3.6.0",
-  "apkUrl": "https://github.com/Atul2041/VoiceAgentOS/raw/main/releases/AURA-AI-v3.6.0.apk",
-  "notes": "Original Obsidian-Gold Settings Hub inside Settings (keeps left drawer clean): Personal Profile, AURA Preferences (Gujarati & 8 more languages, tone, auto-memory, updates), Calls & 60-min Driving Mode, 4-digit PIN App Lock, Safe Local JSON Backup/Restore, and Battery Saver."
+  "versionCode": 35,
+  "versionName": "3.7.0",
+  "apkUrl": "https://github.com/Atul2041/VoiceAgentOS/raw/main/releases/AURA-AI-v3.7.0.apk",
+  "notes": "Brand-new custom AURA AI adaptive app icon & in-app crest: original golden celestial halo companion portrait with bold 'AURA AI' lettering (safe-zone padded for Samsung squircle & circle masks)."
 }
