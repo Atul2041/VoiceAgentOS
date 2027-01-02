@@ -145,10 +145,12 @@ fun AgentHomeScreen(
     onTestProVoice: () -> Unit,
     onRequestPermissions: (List<String>) -> Unit,
     onOpenSpecialPermission: (SpecialPermission) -> Unit,
-    onSpeakLesson: (String) -> Unit = {}
+    onSpeakLesson: (String) -> Unit = {},
+    onSelectLanguage: (VoiceLanguage) -> Unit = {}
 ) {
     var commandInput by remember { mutableStateOf("") }
     var settingsSubTab by remember { mutableIntStateOf(0) }
+    var showClassicVoiceEngine by remember { mutableStateOf(false) }
     var showPersonaGallery by remember { mutableStateOf(false) }
     var activePanel by remember { mutableStateOf<com.voiceagent.os.ui.components.AuraDrawerDestination?>(null) }
     var browserUrl by remember { mutableStateOf("https://www.google.com") }
@@ -351,7 +353,7 @@ fun AgentHomeScreen(
                             activePanel = null; settingsSubTab = 1; onSelectTab(4)
                         }
                         com.voiceagent.os.ui.components.AuraDrawerDestination.SETTINGS -> {
-                            activePanel = null; settingsSubTab = 0; onSelectTab(4)
+                            activePanel = null; settingsSubTab = 0; showClassicVoiceEngine = false; onSelectTab(4)
                         }
                         com.voiceagent.os.ui.components.AuraDrawerDestination.PC_PHONE -> {
                             activePanel = null; onSelectTab(3)
@@ -366,7 +368,7 @@ fun AgentHomeScreen(
                             scope.launch {
                                 com.voiceagent.os.core.update.AuraUpdateChecker.checkForUpdate(silent = false)
                             }
-                            settingsSubTab = 0; onSelectTab(4)
+                            activePanel = null; settingsSubTab = 0; showClassicVoiceEngine = true; onSelectTab(4)
                         }
                         else -> activePanel = dest
                     }
@@ -448,7 +450,11 @@ fun AgentHomeScreen(
                                     onClick = onToggleLanguage,
                                     label = {
                                         Text(
-                                            text = if (language == VoiceLanguage.HINDI) "हिंदी" else "EN",
+                                            text = when (language) {
+                                                VoiceLanguage.HINDI -> "हिंदी"
+                                                VoiceLanguage.GUJARATI -> "ગુજ"
+                                                else -> language.tag.take(2).uppercase()
+                                            },
                                             style = MaterialTheme.typography.labelSmall
                                         )
                                     }
@@ -557,8 +563,11 @@ fun AgentHomeScreen(
                             ) {
                                 FilterChip(
                                     selected = settingsSubTab == 0,
-                                    onClick = { settingsSubTab = 0 },
-                                    label = { Text("AI & Persona") },
+                                    onClick = {
+                                        settingsSubTab = 0
+                                        showClassicVoiceEngine = false
+                                    },
+                                    label = { Text("Settings Hub") },
                                     modifier = Modifier.weight(1f)
                                 )
                                 FilterChip(
@@ -569,12 +578,42 @@ fun AgentHomeScreen(
                                 )
                             }
                             if (settingsSubTab == 0) {
-                                ProVoiceSettingsTab(
-                                    modifier = Modifier.weight(1f),
-                                    currentSettings = voiceSettings,
-                                    onSave = onSaveVoiceSettings,
-                                    onTestVoice = onTestProVoice
-                                )
+                                if (!showClassicVoiceEngine) {
+                                    AuraSettingsHubScreen(
+                                        voiceSettings = voiceSettings,
+                                        currentLanguage = language,
+                                        isWakeWordEnabled = isWakeWordEnabled,
+                                        permissionCountLabel = "${permissionSnapshot.grantedCount}/${permissionSnapshot.totalCount}",
+                                        onSaveVoiceSettings = onSaveVoiceSettings,
+                                        onSelectLanguage = onSelectLanguage,
+                                        onToggleWakeWord = onToggleWakeWord,
+                                        onOpenVoiceEngine = { showClassicVoiceEngine = true },
+                                        onOpenPermissions = { settingsSubTab = 1 },
+                                        onOpenPersonaGallery = { showPersonaGallery = true },
+                                        onOpenStudyMode = { activePanel = com.voiceagent.os.ui.components.AuraDrawerDestination.STUDY_MODE },
+                                        onOpenNotifications = { activePanel = com.voiceagent.os.ui.components.AuraDrawerDestination.NOTIFICATIONS },
+                                        onOpenRules = { activePanel = com.voiceagent.os.ui.components.AuraDrawerDestination.RULES },
+                                        onOpenCodingStudio = { requestedStudioSubTab = 0; onSelectTab(2) },
+                                        onOpenMarketing = { activePanel = com.voiceagent.os.ui.components.AuraDrawerDestination.MARKETING },
+                                        onOpenPcHub = { onSelectTab(3) },
+                                        onOpenPrivacyDialog = { showPrivacy = true },
+                                        onRequestPermissions = onRequestPermissions,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                } else {
+                                    TextButton(
+                                        onClick = { showClassicVoiceEngine = false },
+                                        modifier = Modifier.padding(horizontal = 12.dp)
+                                    ) {
+                                        Text("← Back to Settings Hub")
+                                    }
+                                    ProVoiceSettingsTab(
+                                        modifier = Modifier.weight(1f),
+                                        currentSettings = voiceSettings,
+                                        onSave = onSaveVoiceSettings,
+                                        onTestVoice = onTestProVoice
+                                    )
+                                }
                             } else {
                                 PermissionCenterTab(
                                     modifier = Modifier.weight(1f),

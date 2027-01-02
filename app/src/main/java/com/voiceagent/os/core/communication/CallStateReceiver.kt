@@ -98,6 +98,38 @@ class CallStateReceiver : BroadcastReceiver() {
             }
         }
 
+        // Driving Mode handling: quiet + SMS auto-reply (auto-expires after 60 min)
+        val drivingPrefs = com.voiceagent.os.core.settings.AuraPreferencesStore.load(context)
+        if (drivingPrefs.drivingModeEnabled) {
+            if (com.voiceagent.os.core.settings.AuraPreferencesStore.canSendDrivingSms(context, number) &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED
+            ) {
+                val replyMsg = com.voiceagent.os.core.settings.AuraPreferencesStore.buildDrivingReply(context)
+                runCatching {
+                    val smsManager = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        context.getSystemService(SmsManager::class.java)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        SmsManager.getDefault()
+                    }
+                    val parts = smsManager.divideMessage(replyMsg)
+                    if (parts.size > 1) {
+                        smsManager.sendMultipartTextMessage(number, null, parts, null, null)
+                    } else {
+                        smsManager.sendTextMessage(number, null, replyMsg, null, null)
+                    }
+                    com.voiceagent.os.core.settings.AuraPreferencesStore.markDrivingSmsSent(number)
+                    ActivityLogStore.record(
+                        context = context,
+                        category = ActivityCategory.CALL,
+                        title = "Driving Mode Auto-SMS",
+                        detail = "$label को ड्राइविंग रिप्लाई भेजा गया"
+                    )
+                }
+            }
+            return
+        }
+
         val settings = VoiceSettingsStore.load(context)
         if (!settings.callAnnouncerEnabled) return
 

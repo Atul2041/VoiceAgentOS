@@ -1,6 +1,6 @@
 {
-  "versionCode": 33,
-  "versionName": "3.5.0",
-  "apkUrl": "https://github.com/Atul2041/VoiceAgentOS/raw/main/releases/AURA-AI-v3.5.0.apk",
-  "notes": "Upgraded Study Mode moved to top of left drawer: study timer & Pomodoro breaks, 7-day progress bars & daily goals, DND quiet mode with 3-call emergency breakthrough, SMS & WhatsApp auto-reply (non-group), VIP emergency contacts, distracting app blocker, and AI Whiteboard Tutor."
+  "versionCode": 34,
+  "versionName": "3.6.0",
+  "apkUrl": "https://github.com/Atul2041/VoiceAgentOS/raw/main/releases/AURA-AI-v3.6.0.apk",
+  "notes": "Original Obsidian-Gold Settings Hub inside Settings (keeps left drawer clean): Personal Profile, AURA Preferences (Gujarati & 8 more languages, tone, auto-memory, updates), Calls & 60-min Driving Mode, 4-digit PIN App Lock, Safe Local JSON Backup/Restore, and Battery Saver."
 }

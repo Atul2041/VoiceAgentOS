@@ -28,7 +28,18 @@ import java.util.UUID
 
 enum class VoiceLanguage(val tag: String, val label: String) {
     HINDI("hi-IN", "हिंदी / Hinglish"),
-    ENGLISH("en-IN", "English (India)")
+    GUJARATI("gu-IN", "ગુજરાતી (Gujarati)"),
+    ENGLISH("en-IN", "English (India)"),
+    ENGLISH_US("en-US", "English (US)"),
+    MARATHI("mr-IN", "मराठी (Marathi)"),
+    BENGALI("bn-IN", "বাংলা (Bengali)"),
+    TAMIL("ta-IN", "தமிழ் (Tamil)"),
+    TELUGU("te-IN", "తెలుగు (Telugu)"),
+    ARABIC("ar-SA", "العربية (Arabic)");
+
+    companion object {
+        fun fromTag(tag: String): VoiceLanguage = entries.firstOrNull { it.tag.equals(tag, ignoreCase = true) } ?: HINDI
+    }
 }
 
 class VoiceManager(
